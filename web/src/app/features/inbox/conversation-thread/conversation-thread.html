@@ -30,12 +30,21 @@
     (use)="use($event)" (discard)="store.discard($event)" (suggest)="store.suggest(true)" />
 }
 
+@if (windowOver()) {
+  <p class="notice" role="status">
+    This customer last wrote more than 24 hours ago, so {{ channel() }} will probably refuse a reply until they write again.
+  </p>
+}
+
 <form (submit)="submit($event)">
   <label class="visually-hidden" for="reply">Reply to {{ customerName() }}</label>
   <textarea #replyBox id="reply" rows="2" placeholder="Write a reply" [formField]="replyForm.text"
     (keydown.enter)="submitOnEnter($event)"></textarea>
   <button type="submit" [disabled]="!canSend()">Send</button>
 </form>
+@if (tooLong(); as percent) {
+  <p class="failed" role="status">This reply is about {{ percent }}% too long for {{ channel() }}.</p>
+}
 @if (send().failed) {
   <p class="failed" role="alert">
     @if (send().alreadySent) {

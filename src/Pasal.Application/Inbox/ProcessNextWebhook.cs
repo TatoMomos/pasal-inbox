@@ -80,7 +80,13 @@ public sealed class ProcessNextWebhookHandler(
                 db.Conversations.Add(conversation);
             }
 
-            var message = conversation.Receive(inbound.Key, inbound.CustomerName, inbound.Text, inbound.SentAt);
+            var name = inbound.CustomerName;
+            if (name.Length == 0 && !conversation.HasCustomerName)
+            {
+                name = await adapter.GetCustomerNameAsync(inbound.PlatformChatId, cancellationToken) ?? "";
+            }
+
+            var message = conversation.Receive(inbound.Key, name, inbound.Text, inbound.SentAt);
             db.Messages.Add(message);
             if (inbound.ImageFileId is { } fileId)
             {
@@ -90,6 +96,30 @@ public sealed class ProcessNextWebhookHandler(
             changed.Add(conversation.Id);
         }
 
+        foreach (var failure in adapter.ParseFailures(pending.Payload))
+        {
+            if (await MarkUndeliveredAsync(failure, cancellationToken) is { } conversationId)
+            {
+                changed.Add(conversationId);
+            }
+        }
+
         return changed;
+    }
+
+    private async Task<Guid?> MarkUndeliveredAsync(DeliveryFailure failure, CancellationToken cancellationToken)
+    {
+        var channel = failure.Key.Channel;
+        var platformId = failure.Key.PlatformMessageId;
+        var message = await db.Messages.FirstOrDefaultAsync(
+            m => m.Channel == channel && m.PlatformMessageId == platformId && m.Direction == MessageDirection.Outbound, cancellationToken);
+        if (message is null
+            && await db.Messages.AnyAsync(m => m.Channel == channel && m.Status == MessageStatus.Sending, cancellationToken))
+        {
+            // The report can overtake the answer that tells us the message's id. Try again in a moment.
+            throw new InvalidOperationException("Delivery report for a message that is still being sent.");
+        }
+
+        return message?.MarkUndelivered(failure.Error) == true ? message.ConversationId : null;
     }
 }

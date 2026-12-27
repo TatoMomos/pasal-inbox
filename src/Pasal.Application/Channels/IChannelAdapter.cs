@@ -15,15 +15,24 @@ public interface IChannelAdapter
     /// <summary>Extracts customer messages. Events the inbox doesn't use return an empty list.</summary>
     IReadOnlyList<InboundMessage> Parse(string payload);
 
+    /// <summary>Messages the platform accepted earlier but couldn't deliver.</summary>
+    IReadOnlyList<DeliveryFailure> ParseFailures(string payload) => [];
+
     Task<SendResult> SendAsync(OutboundMessage message, CancellationToken cancellationToken);
 
     /// <summary>Fetches a file a customer sent, up to <see cref="Attachment.MaxBytes"/>.</summary>
     Task<DownloadResult> DownloadAsync(string fileId, CancellationToken cancellationToken);
+
+    /// <summary>Looks up a name when messages don't include one. Null when it isn't available.</summary>
+    Task<string?> GetCustomerNameAsync(string platformChatId, CancellationToken cancellationToken) => Task.FromResult<string?>(null);
 }
 
+/// <param name="CustomerName">Empty when the platform doesn't send names with messages.</param>
 public sealed record InboundMessage(
     ExternalMessageKey Key, string PlatformChatId, string CustomerName, string Text, DateTimeOffset SentAt,
     string? ImageFileId = null);
+
+public sealed record DeliveryFailure(ExternalMessageKey Key, string Error);
 
 public sealed record OutboundMessage(string PlatformChatId, string Text);
 

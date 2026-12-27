@@ -28,11 +28,23 @@ services:
       Database__SeedDemoCatalog: "true"
       Ai__Enabled: ${AI_ENABLED:-false}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ASPNETCORE_HTTP_PORTS: 8080;8081
+      Webhooks__PublicPort: 8081
+      Meta__AppSecret: ${META_APP_SECRET:-}
+      Meta__VerifyToken: ${META_VERIFY_TOKEN:-}
+      Meta__WhatsApp__Id: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      Meta__WhatsApp__AccessToken: ${WHATSAPP_ACCESS_TOKEN:-}
+      Meta__Messenger__Id: ${MESSENGER_PAGE_ID:-}
+      Meta__Messenger__AccessToken: ${MESSENGER_ACCESS_TOKEN:-}
+      Meta__Instagram__Id: ${INSTAGRAM_ACCOUNT_ID:-}
+      Meta__Instagram__AccessToken: ${INSTAGRAM_ACCESS_TOKEN:-}
+      Meta__Instagram__AppSecret: ${INSTAGRAM_APP_SECRET:-}
       Telegram__Mode: ${TELEGRAM_MODE:-Polling}
       Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:-}
       Telegram__WebhookSecret: ${TELEGRAM_WEBHOOK_SECRET:-}
     ports:
       - "127.0.0.1:8080:8080" # local only: there is no agent login yet
+      - "127.0.0.1:8081:8081" # webhooks only: the one port that is safe to put behind a public tunnel
     depends_on:
       sqlserver:
         condition: service_healthy

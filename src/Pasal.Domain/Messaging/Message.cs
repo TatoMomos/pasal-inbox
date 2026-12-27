@@ -75,7 +75,10 @@ public sealed class Message
 
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         var trimmed = text.Trim();
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(trimmed.Length, MaxOutboundLength, nameof(text));
+        if (!ReplyLimit.Allows(conversation.Channel, trimmed))
+        {
+            throw new ArgumentException($"Too long for {conversation.Channel}.", nameof(text));
+        }
 
         return new Message
         {
@@ -115,11 +118,26 @@ public sealed class Message
     public void MarkSendFailed(string error, bool canRetry, DateTimeOffset now, TimeSpan? retryAfter = null)
     {
         Require(MessageStatus.Sending);
-        Error = error.Length <= MaxErrorLength ? error : error[..MaxErrorLength];
+        SetError(error);
         var retry = canRetry && Attempts < MaxAttempts;
         Status = retry ? MessageStatus.Queued : MessageStatus.Failed;
         NextAttemptAt = retry ? now + (retryAfter ?? Backoff.For(Attempts)) : null;
     }
+
+    /// <summary>The platform accepted the message but reported later that it couldn't deliver it.</summary>
+    public bool MarkUndelivered(string error)
+    {
+        if (Status != MessageStatus.Sent)
+        {
+            return false;
+        }
+
+        Status = MessageStatus.Failed;
+        SetError(error);
+        return true;
+    }
+
+    private void SetError(string error) => Error = error.Length <= MaxErrorLength ? error : error[..MaxErrorLength];
 
     public void Label(MessageLabel label)
     {

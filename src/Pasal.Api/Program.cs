@@ -34,6 +34,7 @@ if (app.Configuration.GetValue<bool>("Database:SeedDemoCatalog"))
     await app.Services.SeedDemoCatalogAsync();
 }
 
+app.UseWebhooksOnlyPort();
 app.UseExceptionHandler();
 app.Use(async (context, next) =>
 {

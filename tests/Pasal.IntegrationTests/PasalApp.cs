@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Pasal.Application.Ai;
+using Pasal.Channels.Meta;
 using Pasal.Channels.Telegram;
 using Testcontainers.MsSql;
 
@@ -19,7 +20,7 @@ public sealed class PasalAppGroup : ICollectionFixture<PasalApp>
     public const string Name = "Pasal app";
 }
 
-/// <summary>The real API and workers on a real SQL Server. Only Telegram and Claude are faked.</summary>
+/// <summary>The real API and workers on a real SQL Server. Only Telegram, Meta and Claude are faked.</summary>
 public sealed class PasalApp : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public const string WebhookSecret = "test-secret";
@@ -27,6 +28,7 @@ public sealed class PasalApp : WebApplicationFactory<Program>, IAsyncLifetime
     private readonly MsSqlContainer _sql = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest").Build();
 
     public FakeTelegram Telegram { get; } = new();
+    public FakeMeta Meta { get; } = new();
     public FakeAssistant Assistant { get; } = new();
 
     public async Task InitializeAsync() => await _sql.StartAsync();
@@ -36,6 +38,7 @@ public sealed class PasalApp : WebApplicationFactory<Program>, IAsyncLifetime
         await base.DisposeAsync();
         await _sql.DisposeAsync();
         Telegram.Dispose();
+        Meta.Dispose();
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -47,11 +50,22 @@ public sealed class PasalApp : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Telegram:Mode", "Webhook");
         builder.UseSetting("Telegram:BotToken", "test-token");
         builder.UseSetting("Telegram:WebhookSecret", WebhookSecret);
+        builder.UseSetting("Meta:AppSecret", WebhookSecret);
+        builder.UseSetting("Meta:VerifyToken", "test-verify");
+        foreach (var channel in new[] { "WhatsApp", "Messenger", "Instagram" })
+        {
+            builder.UseSetting($"Meta:{channel}:Id", "test-id");
+            builder.UseSetting($"Meta:{channel}:AccessToken", "test-token");
+        }
+
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<IAiAssistant>(Assistant);
             services.AddHttpClient<TelegramClient>()
                 .ConfigurePrimaryHttpMessageHandler(() => Telegram)
+                .SetHandlerLifetime(Timeout.InfiniteTimeSpan);
+            services.AddHttpClient<MetaClient>()
+                .ConfigurePrimaryHttpMessageHandler(() => Meta)
                 .SetHandlerLifetime(Timeout.InfiniteTimeSpan);
         });
     }

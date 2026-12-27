@@ -3,6 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { isReplyWindowOver } from '../data/channel-rules';
 import { InboxLive, LiveHandlers, LiveState } from '../data/inbox-live';
 import { Conversation, Message, Order, Payment, Sales, Suggestion } from '../data/models';
 import { InboxPage } from './inbox-page';
@@ -198,6 +199,30 @@ describe('InboxPage', () => {
     expect(retry.request.body.id).toBe(first.request.body.id);
     retry.flush(message({ id: 'm2', direction: 'Outbound', status: 'Queued' }));
     await settle();
+  });
+
+  it('stops a reply that is too long for the channel', async () => {
+    await open([conversation({ channel: 'Instagram' })], 'c1');
+
+    await type('क'.repeat(400));
+    expect(el.textContent).toContain('about 20% too long for Instagram');
+    expect(sendButton().disabled).toBe(true);
+
+    await type('क'.repeat(333));
+    expect(el.textContent).not.toContain('too long');
+    expect(sendButton().disabled).toBe(false);
+  });
+
+  it('warns when the 24-hour reply window is over, but only on channels that have one', async () => {
+    const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
+    const thread = [message({ sentAt: hoursAgo(25) }), message({ id: 'm2', direction: 'Outbound', status: 'Sent', sentAt: hoursAgo(1) })];
+    expect(isReplyWindowOver('Telegram', thread, Date.now())).toBe(false);
+    expect(isReplyWindowOver('WhatsApp', [message({ sentAt: hoursAgo(23) })], Date.now())).toBe(false);
+
+    await open([conversation({ channel: 'WhatsApp' })], 'c1', thread);
+    expect(el.textContent).toContain('WhatsApp will probably refuse a reply');
+    await type('Cha');
+    expect(sendButton().disabled).toBe(false);
   });
 
   it('shows why a reply was not delivered', async () => {

@@ -42,6 +42,7 @@ internal static class InboxEndpoints
             return result switch
             {
                 { Message: { } message } => Results.Accepted(value: message),
+                { TooLongFor: { } channel } => Results.ValidationProblem(new Dictionary<string, string[]> { ["text"] = [$"Too long for {channel}."] }),
                 { SuggestionAlreadySent: true } => Results.Problem("This suggestion was already sent.", statusCode: StatusCodes.Status409Conflict),
                 _ => Results.NotFound(),
             };

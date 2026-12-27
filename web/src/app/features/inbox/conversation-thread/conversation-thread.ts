@@ -1,12 +1,11 @@
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, ElementRef, afterRenderEffect, computed, inject, input, linkedSignal, viewChild } from '@angular/core';
-import { FormField, form, maxLength, readonly } from '@angular/forms/signals';
+import { Component, DestroyRef, ElementRef, afterRenderEffect, computed, inject, input, linkedSignal, signal, viewChild } from '@angular/core';
+import { FormField, form, readonly } from '@angular/forms/signals';
+import { isReplyWindowOver, percentTooLong } from '../data/channel-rules';
 import { InboxStore } from '../data/inbox-store';
-import { Message, Suggestion } from '../data/models';
+import { ChannelKind, Message, Suggestion } from '../data/models';
 import { SuggestionPanel } from '../suggestion-panel/suggestion-panel';
-
-const MAX_LENGTH = 4096;
 
 interface SendState {
   sending: boolean;
@@ -30,6 +29,7 @@ export class ConversationThread {
 
   readonly conversationId = input.required<string>();
   readonly customerName = input.required<string>();
+  readonly channel = input.required<ChannelKind>();
   readonly messages = input.required<Message[]>();
 
   // The draft and its send state belong to one conversation.
@@ -45,14 +45,19 @@ export class ConversationThread {
     computation: () => ({ sending: false, failed: false }),
   });
   protected readonly replyForm = form(this.draft, (path) => {
-    maxLength(path.text, MAX_LENGTH);
     readonly(path.text, () => this.send().sending);
   });
+  protected readonly tooLong = computed(() => percentTooLong(this.channel(), this.draft().text.trim()));
   protected readonly canSend = computed(
-    () => !this.send().sending && this.replyForm().valid() && this.hasDraft(),
+    () => !this.send().sending && this.hasDraft() && this.tooLong() === 0,
   );
 
+  private readonly now = signal(Date.now());
+  protected readonly windowOver = computed(() => isReplyWindowOver(this.channel(), this.messages(), this.now()));
+
   constructor() {
+    const clock = setInterval(() => this.now.set(Date.now()), 60_000);
+    inject(DestroyRef).onDestroy(() => clearInterval(clock));
     afterRenderEffect(() => {
       this.messages();
       this.scrollToEnd();

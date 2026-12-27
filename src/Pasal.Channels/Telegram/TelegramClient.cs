@@ -62,7 +62,7 @@ public sealed class TelegramClient(HttpClient http, IOptions<TelegramOptions> op
         using var info = await http.PostAsJsonAsync(Method("getFile"), new { file_id = fileId }, cancellationToken);
         if (!info.IsSuccessStatusCode)
         {
-            return new DownloadResult(null, IsTemporary(info));
+            return new DownloadResult(null, info.IsTemporary());
         }
 
         var body = await info.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
@@ -72,31 +72,9 @@ public sealed class TelegramClient(HttpClient http, IOptions<TelegramOptions> op
         }
 
         var url = new Uri(options.Value.ApiBaseUrl, $"/file/bot{options.Value.BotToken}/{path.GetString()}");
-        using var file = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-        if (!file.IsSuccessStatusCode)
-        {
-            return new DownloadResult(null, IsTemporary(file));
-        }
-
-        // Stop at the limit instead of trusting the declared size.
-        await using var stream = await file.Content.ReadAsStreamAsync(cancellationToken);
-        using var content = new MemoryStream();
-        var buffer = new byte[81920];
-        int read;
-        while ((read = await stream.ReadAsync(buffer, cancellationToken)) > 0)
-        {
-            if (content.Length + read > maxBytes)
-            {
-                return new DownloadResult(null);
-            }
-
-            content.Write(buffer, 0, read);
-        }
-
-        return new DownloadResult(content.ToArray());
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        return await http.DownloadAsync(request, maxBytes, cancellationToken);
     }
-
-    private static bool IsTemporary(HttpResponseMessage response) => (int)response.StatusCode is 429 or >= 500;
 
     private Uri Method(string name) => new(options.Value.ApiBaseUrl, $"/bot{options.Value.BotToken}/{name}");
 }

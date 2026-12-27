@@ -150,8 +150,8 @@ namespace Pasal.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("PlatformFileId")
                         .IsRequired()
-                        .HasMaxLength(300)
-                        .HasColumnType("nvarchar(300)");
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
 
                     b.Property<int>("ReadAttempts")
                         .HasColumnType("int");
@@ -208,8 +208,8 @@ namespace Pasal.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("PlatformChatId")
                         .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<int>("UnreadCount")
                         .HasColumnType("int");
@@ -270,8 +270,8 @@ namespace Pasal.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetimeoffset");
 
                     b.Property<string>("PlatformMessageId")
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
 
                     b.Property<DateTimeOffset>("SentAt")
                         .HasColumnType("datetimeoffset");

@@ -3,9 +3,10 @@ namespace Pasal.Domain.Messaging;
 /// <summary>One customer's thread on one channel.</summary>
 public sealed class Conversation
 {
-    public const int MaxChatIdLength = 100;
+    public const int MaxChatIdLength = 200;
     public const int MaxCustomerNameLength = 200;
     public const int MaxPreviewLength = 140;
+    private const string NoName = "Unknown customer";
 
     public Guid Id { get; private set; }
     public ChannelKind Channel { get; private set; }
@@ -24,6 +25,8 @@ public sealed class Conversation
 
     /// <summary>Concurrency token, so simultaneous updates can't silently overwrite each other.</summary>
     public byte[] Version { get; private set; } = [];
+
+    public bool HasCustomerName => CustomerName != NoName;
 
     private Conversation() { }
 
@@ -48,7 +51,11 @@ public sealed class Conversation
             throw new ArgumentException("The message belongs to a different channel.", nameof(key));
         }
 
-        CustomerName = CleanName(customerName);
+        if (!string.IsNullOrWhiteSpace(customerName))
+        {
+            CustomerName = CleanName(customerName);
+        }
+
         UnreadCount++;
         Touch(text, sentAt);
         return Message.Inbound(this, key, text, sentAt);
@@ -80,7 +87,7 @@ public sealed class Conversation
     }
 
     private static string CleanName(string name) =>
-        string.IsNullOrWhiteSpace(name) ? "Unknown customer" : Truncate(name.Trim(), MaxCustomerNameLength);
+        string.IsNullOrWhiteSpace(name) ? NoName : Truncate(name.Trim(), MaxCustomerNameLength);
 
     private static string Truncate(string value, int max)
     {

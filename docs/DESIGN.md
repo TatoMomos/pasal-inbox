@@ -89,8 +89,10 @@ public interface IChannelAdapter
     bool VerifySignature(Func<string, string?> getHeader, ReadOnlySpan<byte> body);
     string? GetEventKey(string payload);
     IReadOnlyList<InboundMessage> Parse(string payload);
+    IReadOnlyList<DeliveryFailure> ParseFailures(string payload);
     Task<SendResult> SendAsync(OutboundMessage message, CancellationToken ct);
     Task<DownloadResult> DownloadAsync(string fileId, CancellationToken ct);
+    Task<string?> GetCustomerNameAsync(string platformChatId, CancellationToken ct);
 }
 ```
 
@@ -101,6 +103,17 @@ public interface IChannelAdapter
 | Messenger | Webhook, `X-Hub-Signature-256` | Send API | Development mode with tester accounts; 24-hour messaging window |
 | Instagram | Instagram messaging webhook (same Meta app) | Send API | Professional account linked to a Page; development mode |
 | Simulator | Internal endpoint used by the demo UI | Writes to the simulated customer's thread | Rate-limited, data resets on a schedule |
+
+**Meta channels (built from Meta's docs, Graph API v27.0, checked 27 Dec 2026):**
+- **WhatsApp customers are identified by user ID** (`from_user_id`), not phone number. People who use a WhatsApp username have no phone number in the webhook. The ID changes when someone changes their number, which starts a new conversation.
+- **Delivery failures can come later.** WhatsApp accepts a message, then reports a failure in a status webhook, and the reply changes from Sent to Not sent.
+- **Instagram uses the Instagram Login API**, so no linked Facebook Page is needed.
+- **Names:** Messenger and Instagram webhooks have none, so the profile is looked up. Without the right app access the customer shows as "Unknown customer".
+- **Reply limits:** 4096 characters on WhatsApp, 2000 on Messenger, 1000 *bytes* on Instagram (about 333 Nepali letters). Checked in the browser and on the server.
+- **24-hour window:** the inbox warns but doesn't block, because Meta decides (an ad click can open a longer window).
+- **Several photos in one message** become several messages, so no payment screenshot is lost.
+- **Webhooks-only port:** `Webhooks:PublicPort` answers 404 for everything except `/webhooks`, so a tunnel can't expose the inbox.
+- **Not done yet:** WhatsApp templates and Meta's 7-day "human agent" tag for late replies, replies the shop writes in Meta's own apps, messages a customer deletes later, and sending images.
 
 ### 4.2 Reliability
 - **Every webhook is processed once:** a unique index on (channel, platform message ID). A redelivered webhook is acknowledged and ignored.
@@ -165,7 +178,7 @@ Handled through prompt instructions plus examples in the test set. There's no se
 
 ## 8. Testing and CI
 - **Unit:** domain rules, parsing, matching a payment to an order.
-- **Contract:** recorded webhook payloads for each channel → `Parse()` snapshots.
+- **Contract:** webhook payloads for each channel (Meta's follow the examples in its docs until real ones can be recorded) → `Parse()` snapshots.
 - **Integration:** API + SQL Server through Testcontainers, covering webhook redelivery, outbox retries and concurrent approvals.
 - **Frontend:** component tests plus one Playwright smoke test.
 - **GitHub Actions:** build → test → coverage → Docker image on `main`. A separate weekly AI test-set run.
@@ -181,7 +194,7 @@ Docker Compose for local use. Hosting options to compare on cost: Azure App Serv
 | M1 | Telegram end to end | Telegram message → saved → shown live in the Angular inbox → manual reply goes back to Telegram | Done 27 Dec; still to try with a real bot |
 | M2 | AI sorting + reply suggestions | Labels and grounded suggestions appear, and the approve-to-send flow works; first test set | Code done 27 Dec; test set not run against the real API yet |
 | M3 | Orders + payment screenshots | Draft order from a conversation; screenshot extraction and matching | Code done 27 Dec; not run against the real API or real screenshots yet |
-| M4 | WhatsApp + Messenger + Instagram | All three working in development mode; contract tests | 10 Jan |
+| M4 | WhatsApp + Messenger + Instagram | All three working in development mode; contract tests | Code and contract tests done 27 Dec; not tried with a Meta app yet |
 | M5 | Demo + deploy | Simulator, demo budget, public URL, README GIF, architecture diagram | 15 Jan |
 | M6 | Inbox MCP server | `Pasal.Mcp` project (official C# MCP SDK) exposing the tools in § 12 over stdio (Claude Code/Desktop) and HTTP; read-only tools plus one tool that creates a draft for review | late Jan |
 

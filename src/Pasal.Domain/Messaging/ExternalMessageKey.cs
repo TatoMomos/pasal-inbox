@@ -6,7 +6,8 @@ namespace Pasal.Domain.Messaging;
 /// </summary>
 public readonly record struct ExternalMessageKey
 {
-    public const int MaxPlatformIdLength = 200;
+    /// <summary>Instagram's ids are the longest, at well over 100 characters.</summary>
+    public const int MaxPlatformIdLength = 400;
 
     public ChannelKind Channel { get; }
     public string PlatformMessageId { get; }

@@ -1,0 +1,24 @@
+{
+  "object": "page",
+  "entry": [
+    {
+      "id": "PAGE",
+      "time": 1798340401000,
+      "messaging": [
+        {
+          "sender": {
+            "id": "PSID"
+          },
+          "recipient": {
+            "id": "PAGE"
+          },
+          "timestamp": 1798340400123,
+          "message": {
+            "mid": "m_AG5Hz2U",
+            "text": "Kati ho?"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -20,7 +20,9 @@ public sealed class Attachment
 {
     /// <summary>Leaves room for base64 encoding within the AI's image size limit.</summary>
     public const int MaxBytes = 3_500_000;
-    public const int MaxFileIdLength = 300;
+
+    /// <summary>Messenger and Instagram identify a file by its long, signed download link.</summary>
+    public const int MaxFileIdLength = 2000;
     public const int MaxDownloadAttempts = 5;
     public const int MaxReadAttempts = 3;
 

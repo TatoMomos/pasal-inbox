@@ -11,7 +11,7 @@ namespace Pasal.Application.Inbox;
 public sealed record SendReplyCommand(Guid ConversationId, Guid MessageId, string Text, Guid? SuggestionId = null) : IRequest<SendReplyResult>;
 
 /// <summary>Message is null when the conversation doesn't exist or the suggestion was already sent.</summary>
-public sealed record SendReplyResult(MessageDto? Message, bool SuggestionAlreadySent = false);
+public sealed record SendReplyResult(MessageDto? Message, bool SuggestionAlreadySent = false, ChannelKind? TooLongFor = null);
 
 public sealed class SendReplyHandler(IPasalDb db, IInboxNotifier notifier, IWorkSignal signal, TimeProvider clock)
     : IRequestHandler<SendReplyCommand, SendReplyResult>
@@ -20,6 +20,7 @@ public sealed class SendReplyHandler(IPasalDb db, IInboxNotifier notifier, IWork
     {
         Message? reply = null;
         var alreadySent = false;
+        ChannelKind? tooLongFor = null;
         var found = await db.UpdateConversationAsync(request.ConversationId, async conversation =>
         {
             reply = await db.Messages.FirstOrDefaultAsync(
@@ -34,6 +35,12 @@ public sealed class SendReplyHandler(IPasalDb db, IInboxNotifier notifier, IWork
                     return;
                 }
 
+                if (!ReplyLimit.Allows(conversation.Channel, request.Text))
+                {
+                    tooLongFor = conversation.Channel;
+                    return;
+                }
+
                 reply = conversation.Reply(request.MessageId, request.Text, clock.GetUtcNow());
                 db.Messages.Add(reply);
                 suggestion?.MarkSent(reply);
@@ -41,7 +48,7 @@ public sealed class SendReplyHandler(IPasalDb db, IInboxNotifier notifier, IWork
         }, cancellationToken);
         if (!found || reply is null)
         {
-            return new SendReplyResult(null, alreadySent);
+            return new SendReplyResult(null, alreadySent, tooLongFor);
         }
 
         signal.OutboundReady();

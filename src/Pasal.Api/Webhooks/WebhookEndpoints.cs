@@ -1,21 +1,71 @@
+using System.Security.Cryptography;
 using System.Text;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using Pasal.Application.Channels;
 using Pasal.Application.Inbox;
+using Pasal.Channels.Meta;
 using Pasal.Domain.Messaging;
 
 namespace Pasal.Api.Webhooks;
 
 internal static class WebhookEndpoints
 {
-    private const int MaxBodyBytes = 1_000_000;
+    /// <summary>Meta sends up to 3 MB.</summary>
+    private const int MaxBodyBytes = 4_000_000;
+    private const string Prefix = "/webhooks";
 
-    public static void MapWebhooks(this IEndpointRouteBuilder app) =>
-        app.MapPost("/webhooks/telegram", (HttpRequest request, IEnumerable<IChannelAdapter> adapters, ISender sender, CancellationToken ct) =>
-                ReceiveAsync(ChannelKind.Telegram, request, adapters, sender, ct))
-            .WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes))
-            .WithName("TelegramWebhook");
+    public static void MapWebhooks(this IEndpointRouteBuilder app)
+    {
+        foreach (var channel in new[] { ChannelKind.Telegram, ChannelKind.WhatsApp, ChannelKind.Messenger, ChannelKind.Instagram })
+        {
+            // Routes ignore case, so this is /webhooks/whatsapp.
+            app.MapPost($"{Prefix}/{channel}", (HttpRequest request, IEnumerable<IChannelAdapter> adapters, ISender sender, CancellationToken ct) =>
+                    ReceiveAsync(channel, request, adapters, sender, ct))
+                .WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes))
+                .WithName($"{channel}Webhook");
+            if (channel != ChannelKind.Telegram)
+            {
+                app.MapGet($"{Prefix}/{channel}", AnswerSetupCheck).WithName($"{channel}WebhookSetup");
+            }
+        }
+    }
+
+    /// <summary>
+    /// The inbox has no login yet, so the port that's opened to the internet serves webhooks and nothing else.
+    /// </summary>
+    public static void UseWebhooksOnlyPort(this WebApplication app)
+    {
+        if (app.Configuration.GetValue<int?>("Webhooks:PublicPort") is { } port)
+        {
+            app.Use((context, next) =>
+            {
+                if (context.Connection.LocalPort == port && !context.Request.Path.StartsWithSegments(Prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    context.Response.StatusCode = StatusCodes.Status404NotFound;
+                    return Task.CompletedTask;
+                }
+
+                return next(context);
+            });
+        }
+    }
+
+    /// <summary>Meta calls this once when the webhook URL is entered, to check that it's ours.</summary>
+    private static IResult AnswerSetupCheck(
+        [FromQuery(Name = "hub.mode")] string? mode,
+        [FromQuery(Name = "hub.verify_token")] string? token,
+        [FromQuery(Name = "hub.challenge")] string? challenge,
+        IOptions<MetaOptions> options)
+    {
+        var expected = options.Value.VerifyToken;
+        return mode == "subscribe" && challenge is not null
+            && !string.IsNullOrEmpty(expected) && !string.IsNullOrEmpty(token)
+            && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(expected), Encoding.UTF8.GetBytes(token))
+                ? Results.Text(challenge)
+                : Results.StatusCode(StatusCodes.Status403Forbidden);
+    }
 
     /// <summary>Checks the signature, saves the raw event and answers. Workers do the rest.</summary>
     private static async Task<IResult> ReceiveAsync(

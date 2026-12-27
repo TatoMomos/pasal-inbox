@@ -23,6 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Update="Meta/Payloads/*.json" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Telegram/Payloads/*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
