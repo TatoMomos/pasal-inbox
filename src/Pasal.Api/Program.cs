@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Pasal.Ai;
+using Pasal.Api.Accounts;
 using Pasal.Api.Inbox;
 using Pasal.Api.Sales;
 using Pasal.Api.Webhooks;
@@ -7,6 +8,7 @@ using Pasal.Application.Ai;
 using Pasal.Application.Inbox;
 using Pasal.Channels;
 using Pasal.Infrastructure;
+using Pasal.Infrastructure.Accounts;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -21,12 +23,18 @@ builder.Services.AddAi(builder.Configuration);
 builder.Services.AddInfrastructure(builder.Configuration.GetConnectionString("Pasal")
     ?? throw new InvalidOperationException("Set ConnectionStrings:Pasal (see README, Running locally)."),
     useAi: builder.Configuration.GetValue<bool>("Ai:Enabled"));
+builder.AddLogin();
 
 var app = builder.Build();
 
 if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 {
     await app.Services.MigrateDatabaseAsync();
+}
+
+if (await app.Services.SyncAgentsAsync(app.Configuration.GetSection("Login:Accounts").Get<AgentAccount[]>() ?? []) == 0)
+{
+    app.Logger.LogNobodyCanSignIn();
 }
 
 if (app.Configuration.GetValue<bool>("Database:SeedDemoCatalog"))
@@ -50,22 +58,26 @@ app.Use(async (context, next) =>
     }
 });
 app.UseStatusCodePages();
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
 
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
 }
 
-app.MapHealthChecks("/health");
+app.MapHealthChecks("/health").AllowAnonymous();
 
 app.MapGet("/api/info", (IAiAssistant ai) =>
         new ApiInfo("Pasal Inbox", typeof(Program).Assembly.GetName().Version?.ToString() ?? "0.0.0", ai.IsEnabled))
     .WithName("GetApiInfo");
 
+app.MapSession();
 app.MapInbox();
 app.MapSales();
 app.MapWebhooks();
-app.MapHub<InboxHub>("/hubs/inbox");
+app.MapHub<InboxHub>("/hubs/inbox", o => o.CloseOnAuthenticationExpiration = true);
 
 await app.RunAsync();
 
@@ -75,6 +87,9 @@ internal static partial class Log
 {
     [LoggerMessage(Level = LogLevel.Debug, Message = "The client closed the request")]
     public static partial void LogRequestAborted(this ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "No login accounts are set, so nobody can open the inbox. Set Login:Accounts (see README)")]
+    public static partial void LogNobodyCanSignIn(this ILogger logger);
 }
 
 /// <summary>Exposed for WebApplicationFactory in integration tests.</summary>

@@ -10,7 +10,7 @@ public abstract class InboxTest(PasalApp app) : IDisposable
 {
     private static long _nextId = 5000;
 
-    private readonly HttpClient _client = app.CreateClient();
+    private readonly HttpClient _client = app.CreateAgentClient();
     private readonly long _chatId = Interlocked.Increment(ref _nextId);
     private readonly string _customer = $"Customer {Guid.NewGuid():N}";
 

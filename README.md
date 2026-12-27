@@ -13,6 +13,7 @@
 
 ## Features
 - [x] Unified inbox with live updates (SignalR)
+- [x] Agent login
 - [x] Telegram: receive messages and reply from the inbox
 - [x] WhatsApp · Messenger · Instagram: receive messages and photos, reply from the inbox (tested against Meta's documented formats, not live accounts yet; TikTok planned)
 - [x] AI message sorting and urgency flags (English, Nepali, Romanized Nepali)
@@ -36,6 +37,7 @@ A modular monolith: webhook → signature check → save raw event once → outb
 - AI drafts are checked in code: a price or source that isn't in the shop's data is flagged for the agent
 - The AI never sets prices or marks anything paid: prices come from the catalog, products are checked against it, and a phone number only counts if the customer typed it
 - Payment screenshots are compared with the order total and with every earlier transaction ID. An agent has to accept each problem found before the order is marked paid
+- Every API endpoint needs a login unless it's explicitly opened, and a test lists the ones that are
 - Every webhook signature is checked. The port meant for the internet serves webhooks only, never the inbox
 - WhatsApp accepts a message first and may report a failure later. The reply then changes to "Not sent" with the reason
 - Photos are only downloaded from Meta's own servers, and access tokens never appear in URLs or logs
@@ -49,10 +51,12 @@ A modular monolith: webhook → signature check → save raw event once → outb
 **Requirements:** .NET 10 SDK, Node 24+, Docker.
 
 ```sh
-cp .env.example .env          # then set your own local SQL Server password
+cp .env.example .env          # then set a local SQL Server password and your inbox login
 docker compose up -d --build  # SQL Server + API on http://localhost:8080
 cd web && npm install && npx ng serve   # UI on http://localhost:4200 (proxies /api to :8080)
 ```
+
+Sign in with the `LOGIN_EMAIL` and `LOGIN_PASSWORD` from `.env`. To change the password, edit it there and run `docker compose up -d` again. For more people, add `Login__Accounts__1__Email` and `Login__Accounts__1__Password` to the `api` service, and so on; an account you take out is deleted at the next start.
 
 ### Connect a Telegram bot
 
@@ -76,7 +80,7 @@ These need a public HTTPS address and a Meta app, which you create at [developer
    | Instagram | Professional account ID (Instagram API with Instagram Login) | `/webhooks/instagram` | `messages` |
 
 3. Run `docker compose up -d --build` again.
-4. Open a tunnel to port **8081**, for example `cloudflared tunnel --url http://localhost:8081`. **Never tunnel port 8080:** it serves the whole inbox, which has no login yet.
+4. Open a tunnel to port **8081**, for example `cloudflared tunnel --url http://localhost:8081`. **Never tunnel port 8080:** it serves the whole inbox.
 5. In the Meta app's webhook settings, enter `https://<tunnel><webhook path>` and your verify token, then subscribe to `messages`.
 
 Good to know:
@@ -95,7 +99,7 @@ ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.co
 dotnet run --project tests/Pasal.AiEval
 ```
 
-> There is no agent login yet, so Compose only listens on localhost. Don't expose port 8080 publicly; port 8081 serves webhooks only.
+> Compose runs over plain HTTP, so it only listens on localhost. Don't expose port 8080 publicly; port 8081 serves webhooks only.
 
 Tests (the integration tests start their own SQL Server container, so Docker must be running):
 

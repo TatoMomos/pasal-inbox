@@ -1,5 +1,6 @@
-import { Service, signal } from '@angular/core';
+import { Service, inject, signal } from '@angular/core';
 import { HubConnection, HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
+import { Session } from '../../../core/session';
 
 const RETRY_MS = 5000;
 
@@ -14,6 +15,7 @@ export interface LiveHandlers {
 /** The SignalR connection that says which conversations changed. */
 @Service()
 export class InboxLive {
+  private readonly session = inject(Session);
   private readonly current = signal<LiveState>('connecting');
   readonly state = this.current.asReadonly();
 
@@ -21,7 +23,13 @@ export class InboxLive {
   connect(handlers: LiveHandlers): () => void {
     const hub = new HubConnectionBuilder()
       .withUrl('/hubs/inbox')
-      .withAutomaticReconnect({ nextRetryDelayInMilliseconds: () => RETRY_MS })
+      .withAutomaticReconnect({
+        nextRetryDelayInMilliseconds: () => {
+          // Reconnecting can't work once the session is over, and this is the only request an idle page makes.
+          void this.session.check();
+          return RETRY_MS;
+        },
+      })
       .configureLogging(LogLevel.None)
       .build();
     let stopped = false;
@@ -43,6 +51,7 @@ export class InboxLive {
       } catch {
         if (stopped) return;
         this.current.set('offline');
+        void this.session.check();
         timer = setTimeout(() => void start(connection), RETRY_MS);
       }
     };

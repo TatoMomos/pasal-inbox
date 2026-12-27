@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
+using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
@@ -25,13 +26,35 @@ public sealed class PasalApp : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public const string WebhookSecret = "test-secret";
 
+    public const string AgentEmail = "agent@shop.test";
+    public const string LockedEmail = "locked@shop.test";
+    public const string ChangedEmail = "changed@shop.test";
+    public const string AgentPassword = "correct horse battery";
+
     private readonly MsSqlContainer _sql = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest").Build();
 
     public FakeTelegram Telegram { get; } = new();
     public FakeMeta Meta { get; } = new();
     public FakeAssistant Assistant { get; } = new();
 
-    public async Task InitializeAsync() => await _sql.StartAsync();
+    /// <summary>The login cookie shared by all tests, because sign-ins are rate limited.</summary>
+    public string AgentCookie { get; private set; } = "";
+
+    public async Task InitializeAsync()
+    {
+        await _sql.StartAsync();
+        using var client = CreateClient();
+        using var response = await client.PostAsJsonAsync("/api/session", new { email = AgentEmail, password = AgentPassword });
+        response.EnsureSuccessStatusCode();
+        AgentCookie = response.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
+    }
+
+    public HttpClient CreateAgentClient()
+    {
+        var client = CreateClient();
+        client.DefaultRequestHeaders.Add("Cookie", AgentCookie);
+        return client;
+    }
 
     async Task IAsyncLifetime.DisposeAsync()
     {
@@ -47,6 +70,12 @@ public sealed class PasalApp : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Database:MigrateOnStartup", "true");
         builder.UseSetting("Database:SeedDemoCatalog", "true");
         builder.UseSetting("Ai:Enabled", "true");
+        foreach (var (email, i) in new[] { AgentEmail, LockedEmail, ChangedEmail }.Select((email, i) => (email, i)))
+        {
+            builder.UseSetting($"Login:Accounts:{i}:Email", email);
+            builder.UseSetting($"Login:Accounts:{i}:Password", AgentPassword);
+        }
+
         builder.UseSetting("Telegram:Mode", "Webhook");
         builder.UseSetting("Telegram:BotToken", "test-token");
         builder.UseSetting("Telegram:WebhookSecret", WebhookSecret);

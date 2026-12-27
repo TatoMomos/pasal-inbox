@@ -26,6 +26,8 @@ services:
       ConnectionStrings__Pasal: "Server=sqlserver,1433;Database=Pasal;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True"
       Database__MigrateOnStartup: "true"
       Database__SeedDemoCatalog: "true"
+      Login__Accounts__0__Email: ${LOGIN_EMAIL:?set it in .env (see .env.example)}
+      Login__Accounts__0__Password: ${LOGIN_PASSWORD:?set it in .env (see .env.example)}
       Ai__Enabled: ${AI_ENABLED:-false}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ASPNETCORE_HTTP_PORTS: 8080;8081
@@ -43,7 +45,7 @@ services:
       Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:-}
       Telegram__WebhookSecret: ${TELEGRAM_WEBHOOK_SECRET:-}
     ports:
-      - "127.0.0.1:8080:8080" # local only: there is no agent login yet
+      - "127.0.0.1:8080:8080" # local only: plain HTTP, so the password would travel unencrypted
       - "127.0.0.1:8081:8081" # webhooks only: the one port that is safe to put behind a public tunnel
     depends_on:
       sqlserver:

@@ -1,13 +1,17 @@
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Pasal.Application;
 using Pasal.Domain.Catalog;
 using Pasal.Domain.Messaging;
 using Pasal.Domain.Sales;
+using Pasal.Infrastructure.Accounts;
 
 namespace Pasal.Infrastructure.Persistence;
 
-public sealed class PasalDbContext(DbContextOptions<PasalDbContext> options) : DbContext(options), IPasalDb
+public sealed class PasalDbContext(DbContextOptions<PasalDbContext> options)
+    : IdentityUserContext<Agent, Guid>(options), IPasalDb, IDataProtectionKeyContext
 {
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<Message> Messages => Set<Message>();
@@ -19,9 +23,15 @@ public sealed class PasalDbContext(DbContextOptions<PasalDbContext> options) : D
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<PaymentProof> PaymentProofs => Set<PaymentProof>();
 
-    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    /// <summary>Signs the login cookies. Kept here so that a new container doesn't sign everyone out.</summary>
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
+
+    protected override void OnModelCreating(ModelBuilder builder)
     {
-        modelBuilder.Entity<Conversation>(e =>
+        base.OnModelCreating(builder);
+        builder.Entity<Agent>().ToTable("Agents");
+
+        builder.Entity<Conversation>(e =>
         {
             e.Property(c => c.Id).ValueGeneratedNever();
             e.Property(c => c.PlatformChatId).HasMaxLength(Conversation.MaxChatIdLength);
@@ -32,7 +42,7 @@ public sealed class PasalDbContext(DbContextOptions<PasalDbContext> options) : D
             e.HasIndex(c => c.LastMessageAt);
         });
 
-        modelBuilder.Entity<Message>(e =>
+        builder.Entity<Message>(e =>
         {
             e.Property(m => m.Id).ValueGeneratedNever();
             e.Property(m => m.Sequence).UseIdentityColumn();
@@ -46,7 +56,7 @@ public sealed class PasalDbContext(DbContextOptions<PasalDbContext> options) : D
             e.HasIndex(m => new { m.SortState, m.NextSortAt });
         });
 
-        modelBuilder.Entity<WebhookEvent>(e =>
+        builder.Entity<WebhookEvent>(e =>
         {
             e.Property(w => w.EventKey).HasMaxLength(WebhookEvent.MaxEventKeyLength);
             e.Property(w => w.Error).HasMaxLength(200);
@@ -54,7 +64,7 @@ public sealed class PasalDbContext(DbContextOptions<PasalDbContext> options) : D
             e.HasIndex(w => new { w.Status, w.NextAttemptAt });
         });
 
-        modelBuilder.Entity<AiSuggestion>(e =>
+        builder.Entity<AiSuggestion>(e =>
         {
             e.Property(s => s.Id).ValueGeneratedNever();
             e.PrimitiveCollection(s => s.Sources);
@@ -62,20 +72,20 @@ public sealed class PasalDbContext(DbContextOptions<PasalDbContext> options) : D
             e.HasIndex(s => s.AnswersMessageId);
         });
 
-        modelBuilder.Entity<Product>(e =>
+        builder.Entity<Product>(e =>
         {
             e.Property(p => p.Name).HasMaxLength(200);
             e.Property(p => p.Details).HasMaxLength(2000);
             e.Property(p => p.PriceNpr).HasPrecision(12, 2);
         });
 
-        modelBuilder.Entity<FaqEntry>(e =>
+        builder.Entity<FaqEntry>(e =>
         {
             e.Property(f => f.Question).HasMaxLength(500);
             e.Property(f => f.Answer).HasMaxLength(2000);
         });
 
-        modelBuilder.Entity<Attachment>(e =>
+        builder.Entity<Attachment>(e =>
         {
             e.Property(a => a.Id).ValueGeneratedNever();
             e.Property(a => a.PlatformFileId).HasMaxLength(Attachment.MaxFileIdLength);
@@ -86,7 +96,7 @@ public sealed class PasalDbContext(DbContextOptions<PasalDbContext> options) : D
             e.HasIndex(a => new { a.ReadState, a.NextReadAt });
         });
 
-        modelBuilder.Entity<Order>(e =>
+        builder.Entity<Order>(e =>
         {
             e.Property(o => o.Id).ValueGeneratedNever();
             e.Property(o => o.CustomerName).HasMaxLength(Order.MaxTextLength);
@@ -104,7 +114,7 @@ public sealed class PasalDbContext(DbContextOptions<PasalDbContext> options) : D
             e.HasIndex(o => new { o.ConversationId, o.CreatedAt });
         });
 
-        modelBuilder.Entity<OrderLine>(e =>
+        builder.Entity<OrderLine>(e =>
         {
             e.ToTable("OrderLines");
             e.Property(l => l.ProductName).HasMaxLength(200);
@@ -112,7 +122,7 @@ public sealed class PasalDbContext(DbContextOptions<PasalDbContext> options) : D
             e.Property(l => l.UnitPrice).HasPrecision(12, 2);
         });
 
-        modelBuilder.Entity<PaymentProof>(e =>
+        builder.Entity<PaymentProof>(e =>
         {
             e.Property(p => p.Id).ValueGeneratedNever();
             e.Property(p => p.AmountNpr).HasPrecision(12, 2);

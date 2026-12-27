@@ -76,6 +76,7 @@ public sealed class TelegramEndToEndTests(PasalApp app) : InboxTest(app)
             {
                 o.HttpMessageHandlerFactory = _ => App.Server.CreateHandler();
                 o.Transports = HttpTransportType.LongPolling;
+                o.Headers.Add("Cookie", App.AgentCookie);
             })
             .Build();
         var changed = new System.Collections.Concurrent.ConcurrentBag<Guid>();

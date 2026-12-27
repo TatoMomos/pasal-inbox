@@ -23,17 +23,18 @@ internal static class WebhookEndpoints
             // Routes ignore case, so this is /webhooks/whatsapp.
             app.MapPost($"{Prefix}/{channel}", (HttpRequest request, IEnumerable<IChannelAdapter> adapters, ISender sender, CancellationToken ct) =>
                     ReceiveAsync(channel, request, adapters, sender, ct))
+                .AllowAnonymous() // The signature is checked instead.
                 .WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes))
                 .WithName($"{channel}Webhook");
             if (channel != ChannelKind.Telegram)
             {
-                app.MapGet($"{Prefix}/{channel}", AnswerSetupCheck).WithName($"{channel}WebhookSetup");
+                app.MapGet($"{Prefix}/{channel}", AnswerSetupCheck).AllowAnonymous().WithName($"{channel}WebhookSetup");
             }
         }
     }
 
     /// <summary>
-    /// The inbox has no login yet, so the port that's opened to the internet serves webhooks and nothing else.
+    /// A tunnel for webhooks shouldn't also expose the login page, so this port serves webhooks and nothing else.
     /// </summary>
     public static void UseWebhooksOnlyPort(this WebApplication app)
     {

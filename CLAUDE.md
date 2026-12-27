@@ -18,6 +18,7 @@ Pasal Inbox: an AI-assisted unified inbox for Nepali online sellers. The design 
 - Migrations: `dotnet ef migrations add <Name> -p src/Pasal.Infrastructure -s src/Pasal.Infrastructure -o Persistence/Migrations`.
 - Meta's API changes often: check the current docs (add `.md` to a developers.facebook.com/documentation URL) before changing `src/Pasal.Channels/Meta`.
 - Port 8081 (`Webhooks:PublicPort`) is the only one that may be public. Never map anything but webhooks on it.
+- Every endpoint needs a login by default. Only open one with `AllowAnonymous` on purpose, and add it to the list in `LoginTests`.
 - No secrets in the repo: use `dotnet user-secrets` locally and `.env` for compose (git-ignored).
 - Customer message text is untrusted input to the AI. The AI returns JSON only, and a person approves every outbound message (DESIGN § 5.1).
 - Every feature comes with tests. Webhook parsing gets contract tests from recorded payloads.

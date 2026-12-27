@@ -1,0 +1,18 @@
+<section aria-labelledby="login-heading">
+  <h1 id="login-heading">Sign in</h1>
+  <form novalidate (submit)="submit($event)">
+    <label for="email">Email</label>
+    <input id="email" type="email" autocomplete="username" [formField]="loginForm.email">
+    <label for="password">Password</label>
+    <input id="password" type="password" autocomplete="current-password" [formField]="loginForm.password">
+    <button type="submit" [attr.aria-disabled]="busy()">{{ busy() ? 'Signing in…' : 'Sign in' }}</button>
+    <p class="problem" role="alert">
+      @switch (problem()) {
+        @case ('incomplete') { Enter your email and password. }
+        @case ('refused') { Wrong email or password. After five wrong passwords, the account is paused for five minutes. }
+        @case ('tooMany') { Too many tries. Wait a minute, then try again. }
+        @case ('failed') { Can't reach the server. Try again in a moment. }
+      }
+    </p>
+  </form>
+</section>

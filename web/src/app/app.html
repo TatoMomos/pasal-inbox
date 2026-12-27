@@ -1,9 +1,16 @@
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="topbar">
   <span class="brand">Pasal Inbox</span>
-  <nav aria-label="Main">
-    <a routerLink="/inbox" routerLinkActive="active" ariaCurrentWhenActive="page">Inbox</a>
-  </nav>
+  @if (session.email(); as email) {
+    <nav aria-label="Main">
+      <a routerLink="/inbox" routerLinkActive="active" ariaCurrentWhenActive="page">Inbox</a>
+    </nav>
+    <div class="account">
+      <span class="email">{{ email }}</span>
+      <button type="button" (click)="signOut()">Sign out</button>
+      <span role="alert">@if (signOutFailed()) { Couldn't sign out. Try again. }</span>
+    </div>
+  }
 </header>
 <main id="main" tabindex="-1">
   <router-outlet />

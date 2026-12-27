@@ -173,7 +173,13 @@ Handled through prompt instructions plus examples in the test set. There's no se
 ## 7. Security
 - Webhook signatures are verified for every Meta channel; Telegram's secret token is checked.
 - Secrets live in `dotnet user-secrets` locally and in environment variables / the host's secret store when deployed. **Never in the repo.** Secret scanning is enabled on GitHub.
-- Agent login: ASP.NET Core Identity + cookie auth (single shop in v1), and a role-based policy that separates owner and agent.
+- **Agent login:** ASP.NET Core Identity with a cookie (HttpOnly, SameSite=Strict, 7 days, renewed while in use). SameSite=Strict is also the CSRF protection.
+  - Every endpoint needs a login by default. The exceptions are the health check, the webhooks, and signing in and out; a test holds the list.
+  - Accounts come from the settings (`Login:Accounts`), because v1 has no sign-up. Changing a password or removing an account there takes effect at the next start. That person's open sessions are then refused within a minute; an idle page keeps showing what it had already loaded until its next request.
+  - Guessing is slowed twice: 10 sign-ins a minute per address, and a 5-minute pause after 5 wrong passwords. The pause means someone who knows an agent's email can keep them from signing in; sessions that are already open aren't affected.
+  - The keys that sign the cookies are in the database, so a redeploy doesn't sign everyone out. Anyone who can read the database could forge a login.
+  - **Not done yet:** everyone has the same rights (owner and agent roles come with the first owner-only screen, the catalog), and who sent a reply or accepted a payment isn't recorded.
+  - **Before going public (M5):** HTTPS, and forwarded headers from the host's proxy, or the per-address limit counts all visitors as one.
 - Rate limiting on webhook and simulator endpoints.
 
 ## 8. Testing and CI
@@ -195,6 +201,7 @@ Docker Compose for local use. Hosting options to compare on cost: Azure App Serv
 | M2 | AI sorting + reply suggestions | Labels and grounded suggestions appear, and the approve-to-send flow works; first test set | Code done 27 Dec; test set not run against the real API yet |
 | M3 | Orders + payment screenshots | Draft order from a conversation; screenshot extraction and matching | Code done 27 Dec; not run against the real API or real screenshots yet |
 | M4 | WhatsApp + Messenger + Instagram | All three working in development mode; contract tests | Code and contract tests done 27 Dec; not tried with a Meta app yet |
+| M4.5 | Agent login | Nothing in the inbox works without signing in | Done 27 Dec |
 | M5 | Demo + deploy | Simulator, demo budget, public URL, README GIF, architecture diagram | 15 Jan |
 | M6 | Inbox MCP server | `Pasal.Mcp` project (official C# MCP SDK) exposing the tools in § 12 over stdio (Claude Code/Desktop) and HTTP; read-only tools plus one tool that creates a draft for review | late Jan |
 
@@ -202,7 +209,7 @@ Docker Compose for local use. Hosting options to compare on cost: Azure App Serv
 1. ~~MCP~~ **Decided 2026-12-14:** an inbox MCP server becomes milestone M6 (see § 12). The standalone SQL Server MCP server is dropped.
 2. Hosting: Azure vs a VPS (cost check in M5).
 3. SQL Server vs PostgreSQL in production (SQL Server matches more job listings; PostgreSQL is cheaper to host).
-4. Agent login (§ 7) has no milestone yet. It must be in place before anything is deployed (M5).
+4. ~~Agent login~~ **Done 27 Dec 2026** (§ 7).
 5. The catalog and FAQ screen (§ 6) has no milestone yet. Until then the catalog is the seeded demo shop.
 6. An orders page across conversations, and reducing stock when an order is confirmed, have no milestone yet.
 7. How long to keep customers' payment screenshots. Decide before any real shop uses it.
