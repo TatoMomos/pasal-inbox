@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
+using Pasal.Api.Demo;
 using Pasal.Infrastructure.Accounts;
 using Pasal.Infrastructure.Persistence;
 
@@ -12,11 +13,13 @@ namespace Pasal.Api.Accounts;
 internal static class LoginSetup
 {
     public const string Owner = "Owner";
+    public const string Visitor = "Visitor";
+    public const string DemoStartLimit = "demo-start";
     public const string SignInLimit = "sign-in";
     public const int SignInsPerMinute = 10;
     public const int MaxPasswordLength = 200;
 
-    public static void AddLogin(this WebApplicationBuilder builder)
+    public static void AddLogin(this WebApplicationBuilder builder, bool allowVisitors)
     {
         var services = builder.Services;
         services.AddDataProtection().SetApplicationName("Pasal").PersistKeysToDbContext<PasalDbContext>();
@@ -48,6 +51,21 @@ internal static class LoginSetup
             o.ExpireTimeSpan = TimeSpan.FromDays(7);
             // The Angular app shows the login page, so the API only answers with a status.
             o.Events.OnRedirectToLogin = context => Answer(context.Response, StatusCodes.Status401Unauthorized);
+            // Visitors have no account to check against. Turning the demo off signs them out.
+            o.Events.OnValidatePrincipal = context =>
+            {
+                if (CurrentVisitor.IdOf(context.Principal) is null)
+                {
+                    return SecurityStampValidator.ValidatePrincipalAsync(context);
+                }
+
+                if (!allowVisitors)
+                {
+                    context.RejectPrincipal();
+                }
+
+                return Task.CompletedTask;
+            };
             o.Events.OnRedirectToAccessDenied = context => Answer(context.Response, StatusCodes.Status403Forbidden);
         });
         // How soon a changed password, role or removed account affects open sessions.
@@ -56,7 +74,8 @@ internal static class LoginSetup
         // Everything needs a login unless it says otherwise, so a new endpoint can't be left open by mistake.
         services.AddAuthorizationBuilder()
             .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
-            .AddPolicy(Owner, p => p.RequireRole(Owner));
+            .AddPolicy(Owner, p => p.RequireRole(Owner))
+            .AddPolicy(Visitor, p => p.RequireClaim(CurrentVisitor.ClaimType));
 
         services.AddRateLimiter(o =>
         {
@@ -64,6 +83,15 @@ internal static class LoginSetup
             o.AddPolicy(SignInLimit, context => RateLimitPartition.GetFixedWindowLimiter(
                 context.Connection.RemoteIpAddress?.ToString() ?? "",
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = SignInsPerMinute, Window = TimeSpan.FromMinutes(1) }));
+            o.AddPolicy(DemoStartLimit, context => RateLimitPartition.GetFixedWindowLimiter(
+                CurrentVisitor.AddressOf(context) ?? "",
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(10) }));
+            // Agents are trusted; visitors could be anyone's script.
+            o.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, Guid>(context =>
+                CurrentVisitor.IdOf(context.User) is { } visitor
+                    ? RateLimitPartition.GetFixedWindowLimiter(
+                        visitor, _ => new FixedWindowRateLimiterOptions { PermitLimit = 300, Window = TimeSpan.FromMinutes(1) })
+                    : RateLimitPartition.GetNoLimiter(Guid.Empty));
         });
     }
 

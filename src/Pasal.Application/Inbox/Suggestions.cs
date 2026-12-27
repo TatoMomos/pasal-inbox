@@ -12,12 +12,13 @@ public enum SuggestOutcome
     NothingToAnswer,
     NotFound,
     Unavailable,
+    LimitReached,
 }
 
 public sealed record SuggestionDto(
-    Guid Id, Guid AnswersMessageId, string Text, IReadOnlyList<string> Sources, bool NeedsCheck, SuggestionStatus Status)
+    Guid Id, Guid AnswersMessageId, string Text, IReadOnlyList<string> Sources, bool NeedsCheck, SuggestionStatus Status, bool IsSaved)
 {
-    public static SuggestionDto From(AiSuggestion s) => new(s.Id, s.AnswersMessageId, s.Text, s.Sources, s.NeedsCheck, s.Status);
+    public static SuggestionDto From(AiSuggestion s) => new(s.Id, s.AnswersMessageId, s.Text, s.Sources, s.NeedsCheck, s.Status, s.IsSaved);
 }
 
 public sealed record SuggestReplyResult(SuggestOutcome Outcome, SuggestionDto? Suggestion = null);
@@ -68,9 +69,9 @@ public sealed class SuggestReplyHandler(IPasalDb db, IAiAssistant ai, TimeProvid
         {
             draft = await ai.DraftReplyAsync(conversation, shop, cancellationToken);
         }
-        catch (AiException)
+        catch (AiException ex)
         {
-            return new SuggestReplyResult(SuggestOutcome.Unavailable);
+            return new SuggestReplyResult(ex.LimitReached ? SuggestOutcome.LimitReached : SuggestOutcome.Unavailable);
         }
 
         var (sources, needsCheck) = GroundingCheck.Check(draft, shop, conversation);
@@ -81,7 +82,7 @@ public sealed class SuggestReplyHandler(IPasalDb db, IAiAssistant ai, TimeProvid
             old.Discard();
         }
 
-        var suggestion = AiSuggestion.Propose(request.ConversationId, last.Id, draft.Text, sources, needsCheck, clock.GetUtcNow());
+        var suggestion = AiSuggestion.Propose(request.ConversationId, last.Id, draft.Text, sources, needsCheck, clock.GetUtcNow(), draft.IsSaved);
         db.Suggestions.Add(suggestion);
         await db.SaveChangesAsync(cancellationToken);
         return new SuggestReplyResult(SuggestOutcome.Ready, SuggestionDto.From(suggestion));

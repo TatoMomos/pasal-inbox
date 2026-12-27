@@ -1,4 +1,5 @@
-import { Component, inject, input, signal } from '@angular/core';
+import { httpResource } from '@angular/common/http';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { FormField, form } from '@angular/forms/signals';
 import { Router } from '@angular/router';
 import { Session, SignInResult } from '../../core/session';
@@ -20,6 +21,22 @@ export class LoginPage {
   protected readonly loginForm = form(this.details);
   protected readonly busy = signal(false);
   protected readonly problem = signal<Exclude<SignInResult, 'ok'> | 'incomplete' | undefined>(undefined);
+
+  private readonly demo = httpResource<{ enabled: boolean }>(() => '/api/demo');
+  protected readonly demoEnabled = computed(() => this.demo.hasValue() && this.demo.value().enabled);
+
+  protected async tryDemo(): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.problem.set(undefined);
+    const result = await this.session.startDemo();
+    this.busy.set(false);
+    if (result === 'ok') {
+      await this.router.navigateByUrl('/inbox', { replaceUrl: true });
+    } else {
+      this.problem.set(result);
+    }
+  }
 
   protected async submit(event: Event): Promise<void> {
     event.preventDefault();

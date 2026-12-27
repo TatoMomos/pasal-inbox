@@ -102,7 +102,7 @@ public interface IChannelAdapter
 | WhatsApp | Cloud API webhook, `X-Hub-Signature-256` | Cloud API messages | Test number in development; 24-hour customer-service window; templates needed outside it |
 | Messenger | Webhook, `X-Hub-Signature-256` | Send API | Development mode with tester accounts; 24-hour messaging window |
 | Instagram | Instagram messaging webhook (same Meta app) | Send API | Professional account linked to a Page; development mode |
-| Simulator | Internal endpoint used by the demo UI | Writes to the simulated customer's thread | Rate-limited, data resets on a schedule |
+| Simulator | Internal endpoint used by the demo UI; goes through the same queue as real webhooks | Always succeeds; nothing leaves the server | Rate-limited; a visit is deleted a day after its last message |
 
 **Meta channels (built from Meta's docs, Graph API v27.0, checked 27 Dec 2026):**
 - **WhatsApp customers are identified by user ID** (`from_user_id`), not phone number. People who use a WhatsApp username have no phone number in the webhook. The ID changes when someone changes their number, which starts a new conversation.
@@ -159,7 +159,7 @@ public interface IChannelAdapter
 ### 5.2 Cost control
 - Prompt caching for the catalog and FAQ prefix.
 - Sorting runs only on new customer messages, and a burst of messages in one conversation is sorted once. Suggestions are generated only when an agent opens a conversation, or on request.
-- A per-day and per-IP budget in the demo; when it's used up, the demo falls back to saved responses.
+- **Demo budget:** at most `Demo:DailyAiCalls` calls a day (UTC) for the whole site, counted in the database, plus limits per address in memory. The suggested messages always use saved answers. Once the budget is gone, a visitor's own messages still arrive, but without a label or a suggestion, and the screen says why. The budget counts calls, not money, so a spend limit in the Claude Console is the backstop.
 
 ### 5.3 Romanized Nepali
 Handled through prompt instructions plus examples in the test set. There's no separate translation step: the model reads the mixed language directly. The reply is written in the language the customer used.
@@ -172,7 +172,7 @@ Handled through prompt instructions plus examples in the test set. There's no se
 - **Conversation:** message thread, an AI suggestion panel (edit, send, discard), a draft-order panel, and a payment-proof card.
 - **Catalog and FAQ:** a simple CRUD screen (this is what the AI's answers are based on).
 - **Dashboard:** messages per channel, response times, orders by status.
-- **Demo mode:** a banner, the customer simulator panel, and a reset button.
+- **Demo mode:** a "Try the demo" button on the login page, a banner, the customer simulator panel, and "Start over". Saved replies are labelled as saved, not as written by AI.
 
 ## 7. Security
 - Webhook signatures are verified for every Meta channel; Telegram's secret token is checked.
@@ -183,6 +183,7 @@ Handled through prompt instructions plus examples in the test set. There's no se
   - **Roles:** the owner can change the catalog; everything else is the same for every agent. The role also comes from the settings and is checked by the API.
   - Guessing is slowed twice: 10 sign-ins a minute per address, and a 5-minute pause after 5 wrong passwords. The pause means someone who knows an agent's email can keep them from signing in; sessions that are already open aren't affected.
   - The keys that sign the cookies are in the database, so a redeploy doesn't sign everyone out. Anyone who can read the database could forge a login.
+  - **Demo visitors** get the same cookie with a random visitor ID and no account, for one day. A query filter in the database context limits them to their own conversations, and live updates go only to them. Agents see every visit. Turning demo mode off refuses open visits.
   - **Not done yet:** who sent a reply, accepted a payment or changed the catalog isn't recorded.
   - **Before going public (M5):** HTTPS, and forwarded headers from the host's proxy, or the per-address limit counts all visitors as one.
 - Rate limiting on webhook and simulator endpoints.
@@ -195,6 +196,10 @@ Handled through prompt instructions plus examples in the test set. There's no se
 - **GitHub Actions:** build → test → coverage → Docker image on `main`. A separate weekly AI test-set run.
 
 ## 9. Deployment (to decide in M5)
+**Two things found while comparing hosts:**
+- The background workers check the database every 2 seconds. On an always-on host, Azure SQL's free serverless database would never pause, and its 100,000 free vCore-seconds would last only about 2 days a month (at the 0.5 vCore minimum). The free offer only fits if the app itself also stops when idle, as Container Apps can. Demo visits would then be deleted at the next start instead of after exactly a day, so the banner text has to change.
+- `compose.yaml` runs SQL Server's Developer edition, which is for development and testing only. A public VPS needs `MSSQL_PID: Express`.
+
 Docker Compose for local use. Hosting options to compare on cost: Azure App Service + Azure SQL (free offer if eligible), or a small VPS running Compose with SQL Server or PostgreSQL. **Decide before M5.** Constraint: almost no monthly cost, and a public HTTPS URL for webhooks.
 
 ## 10. Milestones

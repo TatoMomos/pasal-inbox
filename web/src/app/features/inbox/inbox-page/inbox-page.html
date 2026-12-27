@@ -12,6 +12,8 @@
     </p>
   </header>
 
+  @if (session.isDemo()) { <pasal-customer-simulator /> }
+
   @if (store.conversations(); as conversations) {
     @if (conversations.length === 0) {
       <div class="empty">

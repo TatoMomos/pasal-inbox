@@ -1,4 +1,4 @@
-import { Component, input, output } from '@angular/core';
+import { Component, computed, input, output } from '@angular/core';
 import { Suggestion, SuggestionState } from '../data/models';
 
 /** An AI draft. "Use" only copies it into the reply box; the agent still has to send it. */
@@ -12,15 +12,19 @@ import { Suggestion, SuggestionState } from '../data/models';
           <p role="status">AI is drafting a reply…</p>
         }
         @case ('failed') {
-          <p role="status">The AI couldn't draft a reply.</p>
-          <button type="button" (click)="suggest.emit()">Try again</button>
+          @if (limitReached()) {
+            <p role="status">The demo's AI limit is used up for today. The suggested customer messages still work, and you can write your own reply.</p>
+          } @else {
+            <p role="status">The AI couldn't draft a reply.</p>
+            <button type="button" (click)="suggest.emit()">Try again</button>
+          }
         }
         @case ('none') {
           <button type="button" (click)="suggest.emit()">Suggest a reply with AI</button>
         }
       }
       @if (ready(state()); as s) {
-        <h3>Written by AI</h3>
+        <h3>{{ s.isSaved ? 'Example of an AI reply, saved for the demo' : 'Written by AI' }}</h3>
         <p class="text">{{ s.text }}</p>
         @if (s.needsCheck) {
           <p class="check">Check this before sending: your catalog and FAQ may not cover all of it.</p>
@@ -43,6 +47,11 @@ export class SuggestionPanel {
   readonly use = output<Suggestion>();
   readonly discard = output<Suggestion>();
   readonly suggest = output<void>();
+
+  protected readonly limitReached = computed(() => {
+    const state = this.state();
+    return state.kind === 'failed' && !!state.limitReached;
+  });
 
   protected ready(state: SuggestionState): Suggestion | undefined {
     return state.kind === 'ready' ? state.suggestion : undefined;

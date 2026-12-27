@@ -12,6 +12,9 @@ public sealed class Conversation
     public ChannelKind Channel { get; private set; }
     public string PlatformChatId { get; private set; } = "";
     public string CustomerName { get; private set; } = "";
+
+    /// <summary>Set for conversations made up by a demo visitor. Nobody but that visitor and the shop's own staff sees them.</summary>
+    public Guid? VisitorId { get; private set; }
     public string LastMessagePreview { get; private set; } = "";
     public DateTimeOffset LastMessageAt { get; private set; }
     public int UnreadCount { get; private set; }
@@ -30,7 +33,7 @@ public sealed class Conversation
 
     private Conversation() { }
 
-    public static Conversation Start(ChannelKind channel, string platformChatId, string customerName)
+    public static Conversation Start(ChannelKind channel, string platformChatId, string customerName, Guid? visitorId = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(platformChatId);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(platformChatId.Length, MaxChatIdLength);
@@ -41,6 +44,7 @@ public sealed class Conversation
             Channel = channel,
             PlatformChatId = platformChatId,
             CustomerName = CleanName(customerName),
+            VisitorId = visitorId,
         };
     }
 

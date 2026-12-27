@@ -30,7 +30,7 @@ public interface IChannelAdapter
 /// <param name="CustomerName">Empty when the platform doesn't send names with messages.</param>
 public sealed record InboundMessage(
     ExternalMessageKey Key, string PlatformChatId, string CustomerName, string Text, DateTimeOffset SentAt,
-    string? ImageFileId = null);
+    string? ImageFileId = null, Guid? VisitorId = null);
 
 public sealed record DeliveryFailure(ExternalMessageKey Key, string Error);
 

@@ -6,4 +6,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Pasal.Domain\Pasal.Domain.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Demo\receipt.png" LogicalName="demo-receipt.png" />
+  </ItemGroup>
 </Project>

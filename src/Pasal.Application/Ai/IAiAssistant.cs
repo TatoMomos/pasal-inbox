@@ -42,11 +42,17 @@ public sealed record ShopKnowledge(IReadOnlyList<Product> Products, IReadOnlyLis
 
 /// <param name="SourceIds">Ids the AI says it used. Not verified yet.</param>
 /// <param name="FullyAnswered">False when the shop's data doesn't cover the question.</param>
-public sealed record DraftReply(string Text, IReadOnlyList<string> SourceIds, bool FullyAnswered);
+/// <param name="IsSaved">Written in advance for the demo instead of by the AI.</param>
+public sealed record DraftReply(string Text, IReadOnlyList<string> SourceIds, bool FullyAnswered, bool IsSaved = false);
 
 public sealed class AiException : Exception
 {
     public bool CanRetry { get; }
+
+    /// <summary>The demo has used up its AI calls.</summary>
+    public bool LimitReached { get; private init; }
+
+    public static AiException Limit() => new("The AI limit is used up.") { LimitReached = true };
 
     public AiException() { }
     public AiException(string message) : base(message) { }

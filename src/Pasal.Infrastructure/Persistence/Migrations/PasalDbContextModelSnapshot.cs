@@ -184,6 +184,9 @@ namespace Pasal.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<bool>("IsSaved")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("NeedsCheck")
                         .HasColumnType("bit");
 
@@ -315,12 +318,17 @@ namespace Pasal.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<Guid?>("VisitorId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("Id");
 
                     b.HasIndex("LastMessageAt");
 
                     b.HasIndex("Channel", "PlatformChatId")
                         .IsUnique();
+
+                    b.HasIndex("VisitorId", "LastMessageAt");
 
                     b.ToTable("Conversations");
                 });
@@ -679,6 +687,19 @@ namespace Pasal.Infrastructure.Persistence.Migrations
                         .HasFilter("[NormalizedUserName] IS NOT NULL");
 
                     b.ToTable("Agents", (string)null);
+                });
+
+            modelBuilder.Entity("Pasal.Infrastructure.Persistence.AiUsage", b =>
+                {
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Calls")
+                        .HasColumnType("int");
+
+                    b.HasKey("Day");
+
+                    b.ToTable("AiUsage", (string)null);
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>

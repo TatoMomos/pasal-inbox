@@ -2,6 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Pasal.Application.Channels;
 using Pasal.Channels.Meta;
+using Pasal.Channels.Simulator;
 using Pasal.Channels.Telegram;
 
 namespace Pasal.Channels;
@@ -22,6 +23,7 @@ public static class DependencyInjection
         services.AddHttpClient<MetaClient>(c => c.Timeout = TimeSpan.FromSeconds(30))
             // URLs contain customer ids and signed download links.
             .RemoveAllLoggers();
+        services.AddTransient<IChannelAdapter, SimulatorAdapter>();
         services.AddTransient<IChannelAdapter, WhatsAppAdapter>();
         services.AddTransient<IChannelAdapter, MessengerAdapter>();
         services.AddTransient<IChannelAdapter, InstagramAdapter>();

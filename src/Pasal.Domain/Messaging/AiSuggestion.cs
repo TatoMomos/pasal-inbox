@@ -24,6 +24,9 @@ public sealed class AiSuggestion
     /// <summary>True when the shop's data may not back up the whole reply.</summary>
     public bool NeedsCheck { get; private set; }
 
+    /// <summary>Written in advance for the demo, not by the AI.</summary>
+    public bool IsSaved { get; private set; }
+
     public SuggestionStatus Status { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
@@ -34,7 +37,8 @@ public sealed class AiSuggestion
     private AiSuggestion() { }
 
     public static AiSuggestion Propose(
-        Guid conversationId, Guid answersMessageId, string text, IReadOnlyList<string> sources, bool needsCheck, DateTimeOffset now)
+        Guid conversationId, Guid answersMessageId, string text, IReadOnlyList<string> sources, bool needsCheck, DateTimeOffset now,
+        bool isSaved = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         return new AiSuggestion
@@ -46,6 +50,7 @@ public sealed class AiSuggestion
             Sources = sources,
             NeedsCheck = needsCheck,
             CreatedAt = now,
+            IsSaved = isSaved,
         };
     }
 

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pasal.Application;
 using Pasal.Application.Catalog;
+using Pasal.Application.Demo;
 using Pasal.Application.Inbox;
 using Pasal.Infrastructure.Persistence;
 using Pasal.Infrastructure.Workers;
@@ -10,7 +11,7 @@ namespace Pasal.Infrastructure;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddInfrastructure(this IServiceCollection services, string connectionString, bool useAi)
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, string connectionString, bool useAi, DemoSettings demo)
     {
         services.AddDbContext<PasalDbContext>(o => o.UseSqlServer(connectionString));
         services.AddScoped<IPasalDb>(sp => sp.GetRequiredService<PasalDbContext>());
@@ -21,7 +22,15 @@ public static class DependencyInjection
         services.AddHostedService<InboundWorker>();
         services.AddHostedService<OutboundWorker>();
         services.AddHostedService<DownloadWorker>();
-        if (useAi)
+        services.AddSingleton(demo);
+        services.AddSingleton<VisitorLimits>();
+        services.AddSingleton<IAiBudget, AiBudget>();
+        if (demo.Enabled)
+        {
+            services.AddHostedService<DemoCleanupWorker>();
+        }
+
+        if (useAi || demo.Enabled)
         {
             services.AddHostedService<SortingWorker>();
             services.AddHostedService<ImageReadingWorker>();

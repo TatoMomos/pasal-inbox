@@ -1,12 +1,13 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
+using Pasal.Api.Demo;
 using Pasal.Infrastructure.Accounts;
 
 namespace Pasal.Api.Accounts;
 
 internal sealed record SignInRequest(string? Email, string? Password);
 
-internal sealed record SessionDto(string Email, bool IsOwner);
+internal sealed record SessionDto(string Email, bool IsOwner, bool IsDemo = false);
 
 internal static class SessionEndpoints
 {
@@ -14,7 +15,7 @@ internal static class SessionEndpoints
 
     public static void MapSession(this IEndpointRouteBuilder app)
     {
-        app.MapGet(Route, (ClaimsPrincipal agent) => new SessionDto(agent.FindFirstValue(ClaimTypes.Email) ?? "", agent.IsInRole(LoginSetup.Owner))).WithName("GetSession");
+        app.MapGet(Route, (ClaimsPrincipal agent) => new SessionDto(agent.FindFirstValue(ClaimTypes.Email) ?? "", agent.IsInRole(LoginSetup.Owner), CurrentVisitor.IdOf(agent) is not null)).WithName("GetSession");
         app.MapPost(Route, SignInAsync).AllowAnonymous().RequireRateLimiting(LoginSetup.SignInLimit).WithName("SignIn");
         app.MapDelete(Route, async (SignInManager<Agent> signIn) =>
         {

@@ -8,11 +8,26 @@
     </nav>
     <div class="account">
       <span class="email">{{ email }}</span>
-      <button type="button" (click)="signOut()">Sign out</button>
+      <button type="button" (click)="signOut()">{{ session.isDemo() ? 'Leave the demo' : 'Sign out' }}</button>
       <span role="alert">@if (signOutFailed()) { Couldn't sign out. Try again. }</span>
     </div>
   }
 </header>
+@if (session.isDemo()) {
+  <aside class="demo" aria-label="Demo">
+    <p>
+      This is a demo with a made-up shop. Only you and the site's owner can see your conversations, and they are deleted after a day.
+      Don't enter real personal details.
+    </p>
+    <button type="button" [attr.aria-disabled]="restart() === 'busy'" (click)="startOver()">Start over</button>
+    <span role="alert">
+      @switch (restart()) {
+        @case ('tooMany') { You started over many times. Wait ten minutes, then try again. }
+        @case ('failed') { Couldn't start over. Try again. }
+      }
+    </span>
+  </aside>
+}
 <main id="main" tabindex="-1">
   <router-outlet />
 </main>

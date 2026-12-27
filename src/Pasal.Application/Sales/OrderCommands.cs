@@ -18,6 +18,7 @@ public enum SalesOutcome
     /// <summary>The request names a product that doesn't exist.</summary>
     Invalid,
     AiUnavailable,
+    AiLimitReached,
 
     /// <summary>The payment has issues the agent hasn't accepted.</summary>
     NeedsReview,
@@ -59,9 +60,9 @@ public sealed class DraftOrderHandler(IPasalDb db, IAiAssistant ai, IInboxNotifi
             {
                 (items, delivery, notes) = OrderReader.Check(await ai.ReadOrderAsync(conversation, shop, cancellationToken), shop, conversation);
             }
-            catch (AiException)
+            catch (AiException ex)
             {
-                return SalesOutcome.AiUnavailable;
+                return ex.LimitReached ? SalesOutcome.AiLimitReached : SalesOutcome.AiUnavailable;
             }
         }
 

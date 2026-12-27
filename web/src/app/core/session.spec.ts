@@ -1,7 +1,7 @@
 import { Component } from '@angular/core';
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TestBed } from '@angular/core/testing';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { App } from '../app';
 import { LoginPage } from '../features/login/login-page';
@@ -18,6 +18,7 @@ describe('Login', () => {
   let router: Router;
 
   beforeEach(() => {
+    demoEnabled = false;
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(withInterceptors([sessionInterceptor])),
@@ -25,6 +26,7 @@ describe('Login', () => {
         provideRouter(
           [
             { path: 'login', component: LoginPage },
+            { path: 'inbox', component: FakeInbox },
             { path: 'inbox/:id', component: FakeInbox, canActivate: [signedInGuard] },
           ],
           withComponentInputBinding(),
@@ -39,15 +41,24 @@ describe('Login', () => {
 
   const tick = () => new Promise((resolve) => setTimeout(resolve));
 
+  /** Answers what the login page asks when it opens. */
+  let demoEnabled = false;
+  const settled = async (fixture: ComponentFixture<App>) => {
+    await tick();
+    TestBed.tick();
+    http.match('/api/demo').forEach((r) => r.flush({ enabled: demoEnabled }));
+    await fixture.whenStable();
+  };
+
   /** Opens a page in the whole app and answers the "who is signed in" request. */
-  async function open(url: string, answer: (request: ReturnType<HttpTestingController['expectOne']>) => void) {
+  async function open(url: string, answer: (request: TestRequest) => void) {
     const fixture = TestBed.createComponent(App);
     const navigation = router.navigateByUrl(url);
     await tick();
-    answer(http.expectOne('/api/session'));
+    http.match('/api/session').forEach(answer);
     await navigation;
-    await fixture.whenStable();
-    return { el: fixture.nativeElement as HTMLElement, settle: () => fixture.whenStable() };
+    await settled(fixture);
+    return { el: fixture.nativeElement as HTMLElement, settle: () => settled(fixture) };
   }
 
   const fill = (el: HTMLElement, id: string, value: string) => {
@@ -98,10 +109,10 @@ describe('Login', () => {
   });
 
   it('goes back to the login page when the session ends', async () => {
-    await open('/inbox/c1', (r) => r.flush({ email: 'me@shop.test' }));
+    const { settle } = await open('/inbox/c1', (r) => r.flush({ email: 'me@shop.test' }));
     TestBed.inject(HttpClient).get('/api/conversations').subscribe({ error: () => undefined });
     http.expectOne('/api/conversations').flush(null, denied);
-    await tick();
+    await settle();
 
     expect(router.url).toBe('/login?returnTo=%2Finbox%2Fc1');
   });
@@ -128,5 +139,27 @@ describe('Login', () => {
     await settle();
     expect(router.url).toBe('/login');
     expect(el.querySelector('.account')).toBeNull();
+  });
+
+  it('offers the demo only when the site has one', async () => {
+    const { el } = await open('/inbox/c1', (r) => r.flush(null, denied));
+    expect(el.querySelector('.demo')).toBeNull();
+  });
+
+  it('lets a visitor try the demo, and says so on every page', async () => {
+    demoEnabled = true;
+    const { el, settle } = await open('/login', () => undefined);
+    const button = el.querySelector<HTMLButtonElement>('.demo button')!;
+
+    button.click();
+    http.expectOne({ method: 'POST', url: '/api/demo/session' }).flush(null, { status: 429, statusText: 'No' });
+    await settle();
+    expect(el.querySelector('.problem')?.textContent).toContain('Too many tries');
+
+    button.click();
+    http.expectOne({ method: 'POST', url: '/api/demo/session' }).flush({ email: 'Demo visitor', isOwner: false, isDemo: true });
+    await settle();
+    expect(el.querySelector('aside.demo')?.textContent).toContain('This is a demo');
+    expect(el.querySelector('.account button')?.textContent).toContain('Leave the demo');
   });
 });

@@ -20,13 +20,15 @@ export interface Suggestion {
   text: string;
   sources: string[];
   needsCheck: boolean;
+  /** Written in advance for the demo, not by the AI. */
+  isSaved?: boolean;
   status: 'Proposed' | 'Sent' | 'Discarded';
 }
 
 /** The AI suggestion for the customer's latest message. */
 export type SuggestionState =
   | { kind: 'loading' }
-  | { kind: 'failed' }
+  | { kind: 'failed'; limitReached?: boolean }
   | { kind: 'none' }
   | { kind: 'ready'; suggestion: Suggestion };
 

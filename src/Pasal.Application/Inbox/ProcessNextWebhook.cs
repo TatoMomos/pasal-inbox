@@ -76,7 +76,7 @@ public sealed class ProcessNextWebhookHandler(
                     c => c.Channel == pending.Channel && c.PlatformChatId == inbound.PlatformChatId, cancellationToken);
             if (conversation is null)
             {
-                conversation = Conversation.Start(pending.Channel, inbound.PlatformChatId, inbound.CustomerName);
+                conversation = Conversation.Start(pending.Channel, inbound.PlatformChatId, inbound.CustomerName, inbound.VisitorId);
                 db.Conversations.Add(conversation);
             }
 

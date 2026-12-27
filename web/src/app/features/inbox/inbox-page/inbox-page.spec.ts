@@ -3,6 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { Session } from '../../../core/session';
 import { isReplyWindowOver } from '../data/channel-rules';
 import { InboxLive, LiveHandlers, LiveState } from '../data/inbox-live';
 import { Conversation, Message, Order, Payment, Sales, Suggestion } from '../data/models';
@@ -410,5 +411,48 @@ describe('InboxPage', () => {
     await open([]);
     fixture.destroy();
     expect(disconnected).toBe(true);
+  });
+
+  it('names saved demo replies and a used-up AI limit for what they are', async () => {
+    await open([conversation()], 'c1', [message()], true);
+    await flush(SUGGESTION_URL, suggestion({ isSaved: true }));
+    expect(el.querySelector('pasal-suggestion-panel')!.textContent).toContain('saved for the demo');
+
+    fixture.componentInstance['store'].suggest(true);
+    http.expectOne(SUGGESTION_URL).flush(null, { status: 429, statusText: 'Too Many Requests' });
+    await settle();
+    expect(el.querySelector('pasal-suggestion-panel')!.textContent).toContain('limit is used up');
+    expect(el.querySelector('pasal-customer-simulator')).toBeNull();
+  });
+
+  it('lets a demo visitor write as the customer', async () => {
+    await open([conversation({ channel: 'Simulator' })], 'c1');
+    const loading = TestBed.inject(Session).load();
+    http.expectOne('/api/session').flush({ email: 'Demo visitor', isOwner: false, isDemo: true });
+    await loading;
+    await flush('/api/demo/script', [
+      { name: 'Sita Rai', lines: [{ text: 'XL cha?', isReceipt: false }, { text: 'Dinu na', isReceipt: false }, { text: '[photo]', isReceipt: true }] },
+    ]);
+    const panel = el.querySelector('pasal-customer-simulator')!;
+    const suggested = [...panel.querySelectorAll<HTMLButtonElement>('li button')];
+    expect(suggested.map((b) => b.textContent!.trim())).toEqual(['Dinu na', 'Send a payment screenshot (a made-up one)']);
+
+    const url = '/api/demo/conversations/c1/messages';
+    suggested[1].click();
+    const receipt = http.expectOne(url);
+    expect(receipt.request.body).toMatchObject({ sendReceipt: true });
+    receipt.flush(null);
+    await settle();
+
+    const box = panel.querySelector('input')!;
+    box.value = 'Red cha?';
+    box.dispatchEvent(new Event('input'));
+    panel.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    const own = http.expectOne(url);
+    expect(own.request.body).toMatchObject({ text: 'Red cha?' });
+    own.flush(null, { status: 429, statusText: 'Too Many Requests' });
+    await settle();
+    expect(panel.querySelector('[role="alert"]')!.textContent).toContain('suggested ones still work');
+    expect(box.value).toBe('Red cha?');
   });
 });

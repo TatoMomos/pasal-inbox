@@ -29,6 +29,7 @@ public sealed class LoginTests(PasalApp app)
             [
                 " /health",
                 "DELETE /api/session",
+                "GET /api/demo",
                 "GET /webhooks/Instagram", "GET /webhooks/Messenger", "GET /webhooks/WhatsApp",
                 "POST /api/session",
                 "POST /webhooks/Instagram", "POST /webhooks/Messenger", "POST /webhooks/Telegram", "POST /webhooks/WhatsApp",

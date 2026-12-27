@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Pasal.Application;
+using Pasal.Application.Demo;
 using Pasal.Domain.Catalog;
 using Pasal.Domain.Messaging;
 using Pasal.Domain.Sales;
@@ -10,7 +11,7 @@ using Pasal.Infrastructure.Accounts;
 
 namespace Pasal.Infrastructure.Persistence;
 
-public sealed class PasalDbContext(DbContextOptions<PasalDbContext> options)
+public sealed class PasalDbContext(DbContextOptions<PasalDbContext> options, ICurrentVisitor visitor)
     : IdentityUserContext<Agent, Guid>(options), IPasalDb, IDataProtectionKeyContext
 {
     public DbSet<Conversation> Conversations => Set<Conversation>();
@@ -26,10 +27,33 @@ public sealed class PasalDbContext(DbContextOptions<PasalDbContext> options)
     /// <summary>Signs the login cookies. Kept here so that a new container doesn't sign everyone out.</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
+    public DbSet<AiUsage> AiUsage => Set<AiUsage>();
+
+    /// <summary>Read by the filters below on every query, so it must stay a member of the context.</summary>
+    private Guid? VisitorId => visitor.Id;
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
         builder.Entity<Agent>().ToTable("Agents");
+        builder.Entity<AiUsage>(e =>
+        {
+            e.ToTable("AiUsage");
+            e.HasKey(u => u.Day);
+        });
+
+        // A demo visitor only ever sees their own conversations, whatever the query. Agents and workers see everything.
+        builder.Entity<Conversation>().HasQueryFilter(c => VisitorId == null || c.VisitorId == VisitorId);
+        builder.Entity<Message>().HasQueryFilter(
+            m => VisitorId == null || Conversations.Any(c => c.Id == m.ConversationId && c.VisitorId == VisitorId));
+        builder.Entity<AiSuggestion>().HasQueryFilter(
+            s => VisitorId == null || Conversations.Any(c => c.Id == s.ConversationId && c.VisitorId == VisitorId));
+        builder.Entity<Attachment>().HasQueryFilter(
+            a => VisitorId == null || Conversations.Any(c => c.Id == a.ConversationId && c.VisitorId == VisitorId));
+        builder.Entity<Order>().HasQueryFilter(
+            o => VisitorId == null || Conversations.Any(c => c.Id == o.ConversationId && c.VisitorId == VisitorId));
+        builder.Entity<PaymentProof>().HasQueryFilter(
+            p => VisitorId == null || Conversations.Any(c => c.Id == p.ConversationId && c.VisitorId == VisitorId));
 
         builder.Entity<Conversation>(e =>
         {
@@ -40,6 +64,7 @@ public sealed class PasalDbContext(DbContextOptions<PasalDbContext> options)
             e.Property(c => c.Version).IsRowVersion();
             e.HasIndex(c => new { c.Channel, c.PlatformChatId }).IsUnique();
             e.HasIndex(c => c.LastMessageAt);
+            e.HasIndex(c => new { c.VisitorId, c.LastMessageAt });
         });
 
         builder.Entity<Message>(e =>
@@ -142,5 +167,11 @@ public sealed class PasalDbContext(DbContextOptions<PasalDbContext> options)
 internal sealed class PasalDbContextFactory : IDesignTimeDbContextFactory<PasalDbContext>
 {
     public PasalDbContext CreateDbContext(string[] args) =>
-        new(new DbContextOptionsBuilder<PasalDbContext>().UseSqlServer("Server=design-time-only").Options);
+        new(new DbContextOptionsBuilder<PasalDbContext>().UseSqlServer("Server=design-time-only").Options, new Nobody());
+
+    private sealed class Nobody : ICurrentVisitor
+    {
+        public Guid? Id => null;
+        public string? Address => null;
+    }
 }

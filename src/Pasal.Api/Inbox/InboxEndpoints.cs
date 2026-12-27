@@ -56,6 +56,7 @@ internal static class InboxEndpoints
                 SuggestOutcome.Ready => Results.Ok(result.Suggestion),
                 SuggestOutcome.NothingToAnswer => Results.NoContent(),
                 SuggestOutcome.NotFound => Results.NotFound(),
+                SuggestOutcome.LimitReached => Results.Problem("The AI limit is used up.", statusCode: StatusCodes.Status429TooManyRequests),
                 _ => Results.Problem("The AI couldn't suggest a reply.", statusCode: StatusCodes.Status503ServiceUnavailable),
             };
         });

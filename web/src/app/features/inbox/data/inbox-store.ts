@@ -1,4 +1,4 @@
-import { HttpClient, httpResource } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/http';
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Observable, Subscription } from 'rxjs';
 import { lastValue, refresher } from '../../../core/resources';
@@ -108,7 +108,7 @@ export class InboxStore {
           if (s && s.answersMessageId !== messageId) return;
           set(s?.status === 'Proposed' ? { kind: 'ready', suggestion: s } : { kind: 'none' });
         },
-        error: () => set({ kind: 'failed' }),
+        error: (e: HttpErrorResponse) => set({ kind: 'failed', limitReached: e.status === 429 }),
       });
   }
 

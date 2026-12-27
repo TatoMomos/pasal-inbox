@@ -2,16 +2,21 @@ using System.Text.Json.Serialization;
 using Pasal.Ai;
 using Pasal.Api.Accounts;
 using Pasal.Api.Catalog;
+using Pasal.Api.Demo;
 using Pasal.Api.Inbox;
 using Pasal.Api.Sales;
 using Pasal.Api.Webhooks;
 using Pasal.Application.Ai;
+using Pasal.Application.Demo;
 using Pasal.Application.Inbox;
 using Pasal.Channels;
 using Pasal.Infrastructure;
 using Pasal.Infrastructure.Accounts;
 
 var builder = WebApplication.CreateBuilder(args);
+var demo = new DemoSettings(
+    builder.Configuration.GetValue<bool>("Demo:Enabled"),
+    builder.Configuration.GetValue("Demo:DailyAiCalls", 100));
 
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
@@ -21,10 +26,17 @@ builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Ad
 builder.Services.AddSingleton<IInboxNotifier, SignalRInboxNotifier>();
 builder.Services.AddChannels(builder.Configuration);
 builder.Services.AddAi(builder.Configuration);
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<ICurrentVisitor, CurrentVisitor>();
+if (demo.Enabled)
+{
+    builder.Services.AddDemoAssistant();
+}
+
 builder.Services.AddInfrastructure(builder.Configuration.GetConnectionString("Pasal")
     ?? throw new InvalidOperationException("Set ConnectionStrings:Pasal (see README, Running locally)."),
-    useAi: builder.Configuration.GetValue<bool>("Ai:Enabled"));
-builder.AddLogin();
+    useAi: builder.Configuration.GetValue<bool>("Ai:Enabled"), demo);
+builder.AddLogin(allowVisitors: demo.Enabled);
 
 var app = builder.Build();
 
@@ -75,6 +87,7 @@ app.MapGet("/api/info", (IAiAssistant ai) =>
     .WithName("GetApiInfo");
 
 app.MapSession();
+app.MapDemo(demo);
 app.MapInbox();
 app.MapSales();
 app.MapCatalog();

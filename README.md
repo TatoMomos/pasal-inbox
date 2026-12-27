@@ -21,7 +21,7 @@
 - [x] Reply suggestions based on the shop's catalog and FAQ, approved by a person before sending
 - [x] Draft orders read from the conversation, then checked and confirmed by a person
 - [x] Payment-screenshot reading (eSewa, Khalti, bank) and matching to orders
-- [ ] Customer simulator for the public demo
+- [x] Demo mode: visitors try the inbox without an account and play the customers themselves
 
 ## Tech stack
 .NET 10 · ASP.NET Core · EF Core · SQL Server · MediatR (CQRS) · SignalR · Angular · Anthropic Claude API · xUnit + Testcontainers · Docker · GitHub Actions
@@ -45,6 +45,8 @@ A modular monolith: webhook → signature check → save raw event once → outb
 - Orders carry a version, so two agents can't overwrite each other
 - Images are identified by their content, size-limited, and served so a browser can't run them
 - Changing the catalog throws away unused AI drafts, so an old price isn't suggested from a saved draft
+- Demo visitors only see their own conversations. A filter in the database context enforces it for every query
+- The demo has a daily AI limit that survives restarts and simultaneous calls. Its suggested messages use saved answers, so it keeps working at zero
 - One AI call per burst of messages, and a cached prompt, to keep costs down
 - AI test set (`tests/Pasal.AiEval`) that reports accuracy per task
 
@@ -59,6 +61,12 @@ cd web && npm install && npx ng serve   # UI on http://localhost:4200 (proxies /
 ```
 
 Sign in with the `LOGIN_EMAIL` and `LOGIN_PASSWORD` from `.env`. To change the password, edit it there and run `docker compose up -d` again. For more people, add `Login__Accounts__1__Email` and `Login__Accounts__1__Password` to the `api` service, and so on. The first account is the owner; others can only read the catalog unless you also set `Login__Accounts__1__IsOwner` to `"true"`; an account you take out is deleted at the next start.
+
+### Try the demo mode
+
+Set `DEMO_MODE=true` in `.env` and run `docker compose up -d --build` again. The login page then has a **Try the demo** button: no account and no AI key needed. Each visitor gets three made-up customers and can write as them, including a made-up payment screenshot. Visitors can't see each other or change the catalog, and their conversations are deleted a day after the last message.
+
+Suggested messages get saved answers. A visitor's own messages use real AI if it's on, at most `DEMO_DAILY_AI_CALLS` calls a day for the whole site. Before opening a demo to the public, also set a spend limit in the Claude Console.
 
 ### Connect a Telegram bot
 

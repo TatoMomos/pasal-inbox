@@ -31,6 +31,8 @@ services:
       Login__Accounts__0__IsOwner: "true"
       Ai__Enabled: ${AI_ENABLED:-false}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      Demo__Enabled: ${DEMO_MODE:-false}
+      Demo__DailyAiCalls: ${DEMO_DAILY_AI_CALLS:-100}
       ASPNETCORE_HTTP_PORTS: 8080;8081
       Webhooks__PublicPort: 8081
       Meta__AppSecret: ${META_APP_SECRET:-}

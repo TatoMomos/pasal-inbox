@@ -1,5 +1,12 @@
+@if (demoEnabled()) {
+  <section class="demo" aria-labelledby="demo-heading">
+    <h1 id="demo-heading">Try Pasal Inbox</h1>
+    <p>Answer customers of a made-up clothes shop, and play the customers too. No account needed.</p>
+    <button type="button" [attr.aria-disabled]="busy()" (click)="tryDemo()">Try the demo</button>
+  </section>
+}
 <section aria-labelledby="login-heading">
-  <h1 id="login-heading">Sign in</h1>
+  <h2 id="login-heading">Sign in</h2>
   <form novalidate (submit)="submit($event)">
     <label for="email">Email</label>
     <input id="email" type="email" autocomplete="username" [formField]="loginForm.email">

@@ -4,10 +4,13 @@ import { CanActivateFn, Router } from '@angular/router';
 import { catchError, firstValueFrom, throwError } from 'rxjs';
 
 const SESSION_URL = '/api/session';
+const DEMO_URL = '/api/demo/session';
 
 interface Agent {
   email: string;
   isOwner: boolean;
+  /** A visitor trying the demo, without an account. */
+  isDemo?: boolean;
 }
 
 export type SignInResult = 'ok' | 'refused' | 'tooMany' | 'failed';
@@ -26,6 +29,8 @@ export class Session {
   });
   /** Decides what to show. The API checks it again on every change. */
   readonly isOwner = computed(() => !!this.current()?.isOwner);
+
+  readonly isDemo = computed(() => !!this.current()?.isDemo);
 
   /** Asks the API who is signed in. Changes nothing when the API can't be reached. */
   async load(): Promise<void> {
@@ -49,6 +54,16 @@ export class Session {
     } catch (error) {
       const status = statusOf(error);
       return status === 401 ? 'refused' : status === 429 ? 'tooMany' : 'failed';
+    }
+  }
+
+  /** Starts a new visit with fresh conversations, also when one is already open. */
+  async startDemo(): Promise<Exclude<SignInResult, 'refused'>> {
+    try {
+      this.current.set(await firstValueFrom(this.http.post<Agent>(DEMO_URL, null)));
+      return 'ok';
+    } catch (error) {
+      return statusOf(error) === 429 ? 'tooMany' : 'failed';
     }
   }
 

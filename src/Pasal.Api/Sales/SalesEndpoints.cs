@@ -86,6 +86,7 @@ internal static class SalesEndpoints
         SalesOutcome.NotFound => Results.NotFound(),
         SalesOutcome.Invalid => Results.Problem("A product in this order no longer exists.", statusCode: StatusCodes.Status400BadRequest),
         SalesOutcome.AiUnavailable => Results.Problem("The AI couldn't read the order.", statusCode: StatusCodes.Status503ServiceUnavailable),
+        SalesOutcome.AiLimitReached => Results.Problem("The AI limit is used up.", statusCode: StatusCodes.Status429TooManyRequests),
         SalesOutcome.NeedsReview => Results.Problem("This payment has issues that need a look first.", statusCode: StatusCodes.Status422UnprocessableEntity),
         _ => Results.Problem("This changed in the meantime.", statusCode: StatusCodes.Status409Conflict),
     };
