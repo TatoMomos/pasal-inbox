@@ -1,0 +1,17 @@
+<section class="inbox" aria-labelledby="inbox-heading">
+  <h1 id="inbox-heading">Inbox</h1>
+
+  <p class="status" role="status">
+    API:
+    @switch (api.status()) {
+      @case ('healthy') { <span class="ok">connected</span> }
+      @case ('checking') { <span>checking…</span> }
+      @default { <span class="bad">unavailable. Start it with <code>docker compose up</code></span> }
+    }
+  </p>
+
+  <div class="empty">
+    <h2>No conversations yet</h2>
+    <p>Messages from Telegram, WhatsApp, Messenger and Instagram will appear here.</p>
+  </div>
+</section>

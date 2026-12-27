@@ -1,0 +1,59 @@
+# Pasal Inbox
+
+[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+
+**One AI-assisted inbox for Nepali online sellers.** Telegram, WhatsApp, Messenger and Instagram in one place. Claude sorts each message, drafts replies from the shop's own catalog, turns chat orders into structured orders, and reads eSewa/Khalti payment screenshots. A person approves everything before it's sent.
+
+> 🚧 Work in progress: see [docs/DESIGN.md](docs/DESIGN.md) for the design and milestones.
+
+<!-- TODO (M5): demo GIF here -->
+
+## Try it
+<!-- TODO (M5): live demo URL + demo Telegram bot link -->
+
+## Features
+- [ ] Unified inbox with live updates (SignalR)
+- [ ] Telegram · WhatsApp · Messenger · Instagram connectors (TikTok planned)
+- [ ] AI message sorting and urgency flags (English, Nepali, Romanized Nepali)
+- [ ] Reply suggestions based on the shop's catalog and FAQ, approved by a person before sending
+- [ ] Order extraction from conversations
+- [ ] Payment-screenshot reading and matching to orders
+- [ ] Customer simulator for the public demo
+
+## Tech stack
+.NET 10 · ASP.NET Core · EF Core · SQL Server · MediatR (CQRS) · SignalR · Angular · Anthropic Claude API · xUnit + Testcontainers · Docker · GitHub Actions
+
+## Architecture
+<!-- TODO (M5): diagram -->
+A modular monolith: webhook → signature check → save raw event once → outbox → background workers (normalize, AI enrichment, outbound sending). Details: [docs/DESIGN.md](docs/DESIGN.md#4-architecture).
+
+## Engineering notes
+- Webhooks processed exactly once (unique platform message IDs)
+- Outbox pattern with retries for outbound messages and AI jobs
+- Customer messages treated as untrusted input to the AI; the AI only returns JSON and never acts on its own
+- AI test set with accuracy per task
+
+## Running locally
+
+**Requirements:** .NET 10 SDK, Node 24+, Docker.
+
+```sh
+cp .env.example .env          # then set your own local SQL Server password
+docker compose up -d --build  # SQL Server + API on http://localhost:8080
+cd web && npm install && npx ng serve   # UI on http://localhost:4200 (proxies /api to :8080)
+```
+
+Tests:
+
+```sh
+dotnet test Pasal.sln         # backend: unit + integration
+cd web && npx ng test --watch=false
+```
+
+On Apple Silicon, SQL Server runs as an amd64 image under emulation. The first start takes about a minute.
+
+## Built with Claude Code
+This project is developed with an AI pair programmer (Claude Code). Every change is reviewed, tested and committed by me.
+
+## License
+MIT

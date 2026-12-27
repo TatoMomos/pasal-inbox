@@ -1,0 +1,198 @@
+# Pasal Inbox: design doc
+
+> Working name. *Pasal* (पसल) is Nepali for "shop". Status: **draft v0.1, 2026-12-14**. Owner: you. Built with Claude Code.
+
+## 1. Problem
+
+Small online sellers in Nepal (clothes, cosmetics, electronics, home bakers) take orders through Facebook, Instagram, WhatsApp, TikTok and Telegram at the same time. Over a typical day:
+
+- the same questions ("price kati ho?", "delivery charge?", "XL cha?") are answered by hand dozens of times, often in Romanized Nepali;
+- an order arrives as several separate messages (item, size, address, phone) and has to be copied into a notebook or spreadsheet;
+- payment proof arrives as an **eSewa / Khalti / bank screenshot**, and someone checks the amount by eye;
+- messages get missed because they're spread across five apps.
+
+Meta Business Suite already merges Facebook, Instagram and WhatsApp into one inbox, and open-source tools like Chatwoot exist. **None of them understand a Nepali seller's conversations**: Romanized Nepali, order details spread across messages, and local payment screenshots.
+
+## 2. Goals
+
+1. **One inbox:** conversations from every connected channel in one live-updating list.
+2. **AI that does the clerical work, with a person in control:**
+   - sort each message (order / price question / delivery question / complaint / spam / other) and flag the urgent ones;
+   - suggest a reply grounded in the shop's own catalog and FAQ, **which a person approves before it's sent**;
+   - turn an order spread across several messages into a structured draft order;
+   - read payment screenshots (amount, transaction ID, date, wallet) and match them to an order;
+   - handle English, Nepali (Devanagari) and Romanized Nepali.
+3. **A portfolio-quality engineering setup:** tests, CI, Docker, a public live demo, and docs that explain every trade-off.
+
+### Not in scope for v1
+- TikTok (its Business Messaging API needs TikTok's approval and Advanced Access, and availability depends on region; it's on the roadmap only)
+- Multiple shops (tenants), billing, user sign-up flows: one demo shop plus seeded users
+- Sending messages without a person approving them first
+- Broadcasts and marketing messages
+- Mobile apps
+
+## 3. Users and main flows
+
+| User | What they do |
+|---|---|
+| **Seller / agent** | Reads the inbox, opens a conversation, edits or approves the AI reply, confirms the draft order, marks the payment as verified |
+| **Shop owner** | Manages the catalog and FAQ the AI uses, sees order and response-time stats |
+| **Recruiter (demo visitor)** | Opens the live demo, messages the demo Telegram bot or uses the built-in customer simulator, and watches the inbox respond live |
+
+**Main flow:**
+1. A customer messages the shop on any channel.
+2. The webhook stores the message, and the AI sorts it.
+3. The inbox shows it live, with a category label.
+4. The agent opens it. An AI reply suggestion and, if there's one, a draft order are already there.
+5. The agent edits the reply if needed and sends it.
+6. The customer sends a payment screenshot. The AI extracts the details and matches them to the order.
+7. The agent confirms. The order is now "Paid, to dispatch".
+
+## 4. Architecture
+
+```
+ Telegram ─┐                        ┌──────────── Angular SPA (inbox, orders, catalog)
+ WhatsApp ─┤  webhooks              │   ▲ SignalR (live updates)
+ Messenger ┤──────────► ASP.NET Core API (.NET 10) ─────────────────────────────┐
+ Instagram ┤  verify signature → save raw event once → queue                   │
+ Simulator ┘                        │                                           │
+                                    ▼                                           │
+                         Background workers (in-process)                        │
+                         ├─ Normalize → Conversation / Message                  │
+                         ├─ AI enrichment (Claude API): sort, extract, suggest  │
+                         └─ Outbound sender (retries, idempotent)  ─────────────┘
+                                    │
+                               SQL Server (EF Core)
+```
+
+**Approach:** a modular monolith with Clean Architecture layers. One deployable app keeps hosting cheap and simple; the module boundaries let channels and the AI be tested separately.
+
+```
+src/
+  Pasal.Domain           entities, value objects, rules (no dependencies)
+  Pasal.Application      use cases (CQRS handlers via MediatR), interfaces
+  Pasal.Infrastructure   EF Core, outbox, background workers, time
+  Pasal.Channels         IChannelAdapter + Telegram / WhatsApp / Messenger / Instagram / Simulator
+  Pasal.Ai               Claude client, prompts, schemas, eval fixtures
+  Pasal.Api              endpoints, webhooks, SignalR hub, auth
+web/                     Angular app
+tests/                   Unit, Integration (Testcontainers), Contract (recorded webhook samples), AiEval
+```
+
+### 4.1 Channel connectors
+Each channel implements one interface:
+
+```csharp
+public interface IChannelAdapter
+{
+    ChannelKind Kind { get; }
+    bool VerifySignature(HttpRequest request, ReadOnlySpan<byte> body);
+    IReadOnlyList<InboundMessage> Parse(ReadOnlySpan<byte> body);
+    Task<SendResult> SendAsync(OutboundMessage message, CancellationToken ct);
+}
+```
+
+| Channel | Inbound | Outbound | Points to handle (check against current docs while building) |
+|---|---|---|---|
+| Telegram | Bot API webhook with a secret-token header | `sendMessage`, `sendPhoto` | Free, no review. **The public demo channel** |
+| WhatsApp | Cloud API webhook, `X-Hub-Signature-256` | Cloud API messages | Test number in development; 24-hour customer-service window; templates needed outside it |
+| Messenger | Webhook, `X-Hub-Signature-256` | Send API | Development mode with tester accounts; 24-hour messaging window |
+| Instagram | Instagram messaging webhook (same Meta app) | Send API | Professional account linked to a Page; development mode |
+| Simulator | Internal endpoint used by the demo UI | Writes to the simulated customer's thread | Rate-limited, data resets on a schedule |
+
+### 4.2 Reliability
+- **Every webhook is processed once:** a unique index on (channel, platform message ID). A redelivered webhook is acknowledged and ignored.
+- **Fast acknowledgement:** the webhook endpoint only checks the signature, saves the raw event and returns 200. Everything else runs in the background, so platform timeouts never cause duplicates.
+- **Outbox table** for outbound messages and AI jobs, processed by a background worker with exponential backoff. No message broker in v1; the outbox can be swapped for one later.
+- **Concurrency:** a version column on Conversation and Order, so two agents can't approve the same reply twice.
+
+### 4.3 Data model (core)
+`Shop`, `Agent`, `Channel` (credentials stored by reference, never in the database as plain text), `Customer` (one per channel identity, with optional merging), `Conversation`, `Message` (direction, text, attachments, platform ID, AI labels), `AiSuggestion` (status: proposed → edited → sent / discarded), `Product`, `FaqEntry`, `Order` + `OrderLine`, `PaymentProof` (extracted fields + confidence + status), `AuditEvent`.
+
+## 5. AI design
+
+**SDK:** the official Anthropic C# SDK. **Model:** `claude-opus-5-5` by default, with server-side refusal fallbacks turned on. We'll measure cost and quality per task on our own test set (§ 5.4) before deciding whether any task can use a cheaper model. That's a decision for you, made from the numbers.
+
+| Task | Input | Output | Technique |
+|---|---|---|---|
+| Sort | the last N messages | category, urgency, language, confidence | structured output (JSON schema) |
+| Order extraction | conversation + catalog | draft order lines, address, phone, missing fields | structured output; IDs checked against the catalog |
+| Reply suggestion | conversation + catalog + FAQ + shop policies | reply text + which catalog/FAQ items it used | catalog and FAQ in a cached system prompt; replies must use only what they provide |
+| Payment screenshot | image | wallet, amount, transaction ID, date/time, confidence | image input + structured output; never auto-confirms |
+
+### 5.1 Safety rules (the AI never acts on its own)
+- **Customer messages are untrusted input.** They're passed to the model as data, never as instructions. The model has **no tools that act on anything**: it only returns JSON, and the application decides what happens next.
+- **Nothing is sent to a customer without a person clicking Send.** The interface shows clearly which text was written by the AI.
+- **Payments are never marked "paid" automatically.** The extracted amount is checked against the order total, and anything that doesn't match is highlighted for the agent.
+- Customer personal details are removed from logs. The demo uses only made-up data.
+
+### 5.2 Cost control
+- Prompt caching for the catalog and FAQ prefix.
+- Sorting runs only on new customer messages. Suggestions are generated only when an agent opens a conversation, or on request.
+- A per-day and per-IP budget in the demo; when it's used up, the demo falls back to saved responses.
+
+### 5.3 Romanized Nepali
+Handled through prompt instructions plus examples in the test set. There's no separate translation step: the model reads the mixed language directly. The reply is written in the language the customer used.
+
+### 5.4 Test set
+`tests/AiEval`: about 60 hand-written conversations (English, Nepali, Romanized Nepali, mixed), each with the expected category, order fields and payment fields. It runs on request and in a weekly CI job, not on every push, because it calls the paid API. It reports accuracy for each task, so changes to prompts or models are judged by numbers.
+
+## 6. Frontend (Angular)
+- **Inbox:** conversation list with channel icon, category label, unread and urgent markers; live updates through SignalR.
+- **Conversation:** message thread, an AI suggestion panel (edit, send, discard), a draft-order panel, and a payment-proof card.
+- **Catalog and FAQ:** a simple CRUD screen (this is what the AI's answers are based on).
+- **Dashboard:** messages per channel, response times, orders by status.
+- **Demo mode:** a banner, the customer simulator panel, and a reset button.
+
+## 7. Security
+- Webhook signatures are verified for every Meta channel; Telegram's secret token is checked.
+- Secrets live in `dotnet user-secrets` locally and in environment variables / the host's secret store when deployed. **Never in the repo.** Secret scanning is enabled on GitHub.
+- Agent login: ASP.NET Core Identity + cookie auth (single shop in v1), and a role-based policy that separates owner and agent.
+- Rate limiting on webhook and simulator endpoints.
+
+## 8. Testing and CI
+- **Unit:** domain rules, parsing, matching a payment to an order.
+- **Contract:** recorded webhook payloads for each channel → `Parse()` snapshots.
+- **Integration:** API + SQL Server through Testcontainers, covering webhook redelivery, outbox retries and concurrent approvals.
+- **Frontend:** component tests plus one Playwright smoke test.
+- **GitHub Actions:** build → test → coverage → Docker image on `main`. A separate weekly AI test-set run.
+
+## 9. Deployment (to decide in M5)
+Docker Compose for local use. Hosting options to compare on cost: Azure App Service + Azure SQL (free offer if eligible), or a small VPS running Compose with SQL Server or PostgreSQL. **Decide before M5.** Constraint: almost no monthly cost, and a public HTTPS URL for webhooks.
+
+## 10. Milestones
+
+| # | Milestone | Done when | Target |
+|---|---|---|---|
+| M0 ✅ | Repo skeleton | Solution layout, CI running, Docker Compose with SQL Server, README skeleton | Done 14 Dec (local; CI runs on the first push) |
+| M1 | Telegram end to end | Telegram message → saved → shown live in the Angular inbox → manual reply goes back to Telegram | 20 Dec |
+| M2 | AI sorting + reply suggestions | Labels and grounded suggestions appear, and the approve-to-send flow works; first test set | 27 Dec |
+| M3 | Orders + payment screenshots | Draft order from a conversation; screenshot extraction and matching | 3 Jan |
+| M4 | WhatsApp + Messenger + Instagram | All three working in development mode; contract tests | 10 Jan |
+| M5 | Demo + deploy | Simulator, demo budget, public URL, README GIF, architecture diagram | 15 Jan |
+| M6 | Inbox MCP server | `Pasal.Mcp` project (official C# MCP SDK) exposing the tools in § 12 over stdio (Claude Code/Desktop) and HTTP; read-only tools plus one tool that creates a draft for review | late Jan |
+
+## 11. Open questions
+1. ~~MCP~~ **Decided 2026-12-14:** an inbox MCP server becomes milestone M6 (see § 12). The standalone SQL Server MCP server is dropped.
+2. Hosting: Azure vs a VPS (cost check in M5).
+3. SQL Server vs PostgreSQL in production (SQL Server matches more job listings; PostgreSQL is cheaper to host).
+4. Final name: check for clashes with existing products before publishing.
+
+## 12. MCP server (M6)
+
+**Why:** existing SQL Server MCP servers expose raw tables. This one exposes *the shop's domain*: Claude (in Claude Code, Claude Desktop or any MCP client) can work through the inbox using the same use cases the Angular app uses, with the same permission rules.
+
+**Project:** `src/Pasal.Mcp`, a thin layer over `Pasal.Application` (MediatR queries/commands), so no logic is duplicated. It uses the official C# SDK (`ModelContextProtocol`, plus `ModelContextProtocol.AspNetCore` for HTTP). Check the current API and package versions against the SDK docs when M6 starts.
+
+| Tool | Kind | Purpose |
+|---|---|---|
+| `search_conversations` | read | Full-text + filters (channel, category, unread, date) |
+| `get_conversation` | read | Messages, labels, linked order and payment proofs |
+| `summarize_customer` | read | Order history, open issues, preferred language |
+| `list_orders` | read | Filter by status: awaiting payment, paid, to dispatch |
+| `catalog_lookup` | read | Products, stock, prices |
+| `draft_reply` | write (draft only) | Creates an `AiSuggestion` in status *proposed*. **It cannot send.** A person still approves it in the inbox |
+
+**Rules:** an API key for each agent, mapped to that agent's role. Tools are marked read-only or not. Customer message text is returned inside clearly delimited fields and labeled untrusted. Every call is written to `AuditEvent`. There is no tool that sends messages, changes payments or deletes data.
+
+**Demo:** a README section with an example Claude Code session ("which customers are waiting more than an hour for a reply? draft answers for them").

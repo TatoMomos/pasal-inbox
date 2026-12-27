@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Pasal.Infrastructure\Pasal.Infrastructure.csproj" />
+    <ProjectReference Include="..\Pasal.Channels\Pasal.Channels.csproj" />
+    <ProjectReference Include="..\Pasal.Ai\Pasal.Ai.csproj" />
+  </ItemGroup>
+
+</Project>

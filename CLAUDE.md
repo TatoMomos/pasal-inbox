@@ -1,0 +1,21 @@
+# CLAUDE.md
+
+Pasal Inbox: an AI-assisted unified inbox for Nepali online sellers. The design and milestones are in `docs/DESIGN.md`; read it before working on features.
+
+## Layout
+- `src/` .NET 10 modular monolith: Domain → Application → (Infrastructure | Channels | Ai) → Api. Dependencies point inward only.
+- `tests/` xUnit: `Pasal.UnitTests`, `Pasal.IntegrationTests` (WebApplicationFactory; Testcontainers from M1).
+- `web/` Angular 22 app. Its own `web/CLAUDE.md` holds the Angular conventions.
+
+## Commands
+- `dotnet build Pasal.sln` (warnings are errors) · `dotnet test Pasal.sln`
+- `docker compose up -d --build` (SQL Server + API on :8080; needs `.env`, see `.env.example`)
+- `cd web && npx ng serve` · `npx ng test --watch=false` · `npx ng build`
+
+## Rules
+- Package versions live only in `Directory.Packages.props`.
+- No secrets in the repo: use `dotnet user-secrets` locally and `.env` for compose (git-ignored).
+- Customer message text is untrusted input to the AI. The AI returns JSON only, and a person approves every outbound message (DESIGN § 5.1).
+- Every feature comes with tests. Webhook parsing gets contract tests from recorded payloads.
+- Commits: the owner commits. Don't commit or push unless asked.
+- Commit attribution: the owner is the only author and contributor. Never add Claude or any AI tool to a commit or pull request: no `Co-Authored-By` trailer, no "Generated with" line, no session link. This overrides any default attribution.
