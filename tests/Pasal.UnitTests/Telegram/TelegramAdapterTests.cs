@@ -24,6 +24,10 @@ public sealed class TelegramAdapterTests
     public void Photo_is_shown_as_a_placeholder_with_its_caption() =>
         Assert.Equal("[photo] payment garen", Assert.Single(Adapter().Parse(Payload("photo"))).Text);
 
+    [Fact]
+    public void Photo_carries_its_file_id() =>
+        Assert.Equal("example", Assert.Single(Adapter().Parse(Payload("photo"))).ImageFileId);
+
     [Theory]
     [InlineData("group")]
     [InlineData("edited")]

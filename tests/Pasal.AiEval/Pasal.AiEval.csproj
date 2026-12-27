@@ -9,6 +9,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Logging.Console" />
     <ProjectReference Include="..\..\src\Pasal.Ai\Pasal.Ai.csproj" />
+    <None Update="images/*.png" CopyToOutputDirectory="PreserveNewest" />
     <None Update="cases.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

@@ -4,7 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { InboxLive, LiveHandlers, LiveState } from '../data/inbox-live';
-import { Conversation, Message, Suggestion } from '../data/models';
+import { Conversation, Message, Order, Payment, Sales, Suggestion } from '../data/models';
 import { InboxPage } from './inbox-page';
 
 const conversation = (over: Partial<Conversation> = {}): Conversation => ({
@@ -19,6 +19,16 @@ const suggestion = (over: Partial<Suggestion> = {}): Suggestion => ({
   id: 's1', answersMessageId: 'm1', text: 'Cha hajur, Rs 1500', sources: ['Cotton Kurta'], needsCheck: false,
   status: 'Proposed', ...over,
 });
+const order = (over: Partial<Order> = {}): Order => ({
+  id: 'o1', status: 'Draft', customerName: 'Sita', phone: '9800000000', address: 'Patan', deliveryFee: 100, total: 1600,
+  lines: [{ productId: 1, productName: 'Cotton Kurta', unitPrice: 1500, quantity: 1, options: 'L', inStock: true }],
+  isCashOnDelivery: false, isPaid: false, notes: '', missing: [], version: 'v1', ...over,
+});
+const payment = (over: Partial<Payment> = {}): Payment => ({
+  id: 'p1', attachmentId: 'a1', wallet: 'Esewa', amountNpr: 1600, transactionId: 'TX1', paidAt: null, outcome: 'Completed',
+  status: 'Unverified', orderId: 'o1', issues: [], ...over,
+});
+const SALES_URL = '/api/conversations/c1/sales';
 const SUGGESTION_URL = '/api/conversations/c1/suggestion';
 
 describe('InboxPage', () => {
@@ -36,7 +46,8 @@ describe('InboxPage', () => {
     await settle();
   };
 
-  async function open(conversations: Conversation[], id?: string, messages: Message[] = [message()], aiEnabled = false) {
+  async function open(conversations: Conversation[], id?: string, messages: Message[] = [message()], aiEnabled = false,
+    sales: Sales = { orders: [], payments: [] }) {
     disconnected = false;
     liveState = signal<LiveState>('live');
     const fakeLive = {
@@ -61,6 +72,16 @@ describe('InboxPage', () => {
     http.expectOne('/api/info').flush({ aiEnabled });
     http.expectOne('/api/conversations').flush(conversations);
     if (id) http.expectOne(`/api/conversations/${id}/messages`).flush(messages);
+    if (id) http.expectOne(`/api/conversations/${id}/sales`).flush(sales);
+    if (sales.orders.some((o) => o.status === 'Draft')) {
+      // The page isn't stable until this request, which starts once the sales have loaded, is answered.
+      await new Promise((resolve) => setTimeout(resolve));
+      TestBed.tick();
+      http.expectOne('/api/products').flush([
+        { id: 1, name: 'Cotton Kurta', details: '', priceNpr: 1500, stock: 5 },
+        { id: 2, name: 'Dhaka Topi', details: '', priceNpr: 650, stock: 5 },
+      ]);
+    }
     await settle();
   }
 
@@ -70,7 +91,7 @@ describe('InboxPage', () => {
     box.dispatchEvent(new Event('input'));
     await settle();
   };
-  const sendButton = () => el.querySelector<HTMLButtonElement>('form button')!;
+  const sendButton = () => el.querySelector<HTMLButtonElement>('pasal-conversation-thread form button')!;
 
   afterEach(() => http.verify());
 
@@ -126,6 +147,7 @@ describe('InboxPage', () => {
     await Promise.resolve();
     fixture.detectChanges();
     http.expectOne('/api/conversations').flush([conversation()]);
+    http.expectOne(SALES_URL).flush({ orders: [], payments: [] });
     http.expectOne('/api/conversations/c1/messages').flush([message(), message({ id: 'm2', text: 'Kati ho?' })]);
     await settle();
 
@@ -253,6 +275,110 @@ describe('InboxPage', () => {
 
     http.expectNone(SUGGESTION_URL);
     expect(el.querySelector('pasal-suggestion-panel')).toBeNull();
+  });
+
+  const salesButton = (text: string) =>
+    [...el.querySelectorAll<HTMLButtonElement>('pasal-sales-panel button')].find((b) => b.textContent?.includes(text))!;
+  const fill = async (label: string, value: string) => {
+    const field = [...el.querySelectorAll('pasal-order-editor label')].find((l) => l.textContent?.includes(label))!;
+    const box = field.querySelector('input')!;
+    box.value = value;
+    box.dispatchEvent(new Event('input'));
+    await settle();
+  };
+  const openWithSales = (sales: Partial<Sales>, aiEnabled = false) =>
+    open([conversation()], 'c1', [message({ direction: 'Outbound', status: 'Sent' })], aiEnabled, { orders: [], payments: [], ...sales });
+
+  it('shows a customer image once it is stored', async () => {
+    await open([conversation()], 'c1', [message({ image: { id: 'a1', state: 'Stored' } }),
+      message({ id: 'm2', image: { id: 'a2', state: 'Failed' } })]);
+
+    expect([...el.querySelectorAll('.message img')].map((i) => i.getAttribute('src'))).toEqual(['/api/images/a1']);
+    expect(el.textContent).toContain("couldn't be downloaded");
+  });
+
+  it('creates an order from the chat, or an empty one when AI is off', async () => {
+    await openWithSales({}, true);
+    salesButton('Create order from chat').click();
+    const request = http.expectOne('/api/conversations/c1/orders/draft');
+    expect(request.request.body).toEqual({ useAi: true });
+    request.flush('down', { status: 503, statusText: 'Unavailable' });
+    await flush(SALES_URL, { orders: [], payments: [] });
+    expect(el.querySelector('pasal-sales-panel [role="alert"]')?.textContent).toContain('fill it in by hand');
+  });
+
+  it('hides AI order reading when AI is off', async () => {
+    await openWithSales({});
+    expect(salesButton('Create order from chat')).toBeUndefined();
+    expect(salesButton('Start an empty order')).toBeTruthy();
+  });
+
+  it('saves edits with the version the agent saw, and only then allows confirming', async () => {
+    await openWithSales({ orders: [order()] });
+    expect(salesButton('Confirm, wait').disabled).toBe(false);
+
+    await fill('Quantity', '2');
+    expect(salesButton('Confirm, wait').disabled).toBe(true);
+    salesButton('Save changes').click();
+    const save = http.expectOne('/api/orders/o1');
+    expect(save.request.body).toEqual({
+      version: 'v1', customerName: 'Sita', phone: '9800000000', address: 'Patan', deliveryFee: 100,
+      lines: [{ productId: 1, quantity: 2, options: 'L' }],
+    });
+    save.flush(null);
+    await flush(SALES_URL, { orders: [order({ version: 'v2', total: 3100, lines: [{ ...order().lines[0], quantity: 2 }] })], payments: [] });
+    expect(el.textContent).toContain('Total: Rs 3,100');
+    expect(salesButton('Confirm, wait').disabled).toBe(false);
+  });
+
+  it('does not lose what the agent is typing when a live update arrives', async () => {
+    await openWithSales({ orders: [order()] });
+    await fill('Address', 'Pokhara');
+
+    live.changed('c1');
+    fixture.detectChanges();
+    http.expectOne('/api/conversations').flush([conversation()]);
+    http.expectOne('/api/conversations/c1/messages').flush([message({ direction: 'Outbound', status: 'Sent' })]);
+    http.expectOne(SALES_URL).flush({ orders: [order()], payments: [] });
+    await settle();
+
+    const address = [...el.querySelectorAll('pasal-order-editor label')].find((l) => l.textContent?.includes('Address'))!;
+    expect(address.querySelector('input')!.value).toBe('Pokhara');
+  });
+
+  it('rejects invalid quantities and lists what is missing', async () => {
+    await openWithSales({ orders: [order({ missing: ['Phone', 'Address'] })] });
+    expect(el.textContent).toContain('Still needed: phone number, address');
+    expect(salesButton('Confirm, cash').disabled).toBe(true);
+
+    for (const bad of ['0', '1.5', '']) {
+      await fill('Quantity', bad);
+      expect(salesButton('Save changes').disabled).toBe(true);
+    }
+  });
+
+  it('warns about a doubtful payment and sends the issues the agent accepted', async () => {
+    await openWithSales({
+      orders: [order({ status: 'AwaitingPayment' })],
+      payments: [payment({ amountNpr: 160, issues: ['AmountMismatch', 'DuplicateTransaction'] })],
+    });
+    const card = el.querySelector('pasal-payment-card')!;
+    expect(card.textContent).toContain("doesn't match the order total of Rs 1,600");
+    expect(card.textContent).toContain('already on another screenshot');
+
+    salesButton('Mark order paid anyway').click();
+    const verify = http.expectOne('/api/payments/p1/verify');
+    expect(verify.request.body).toEqual({ orderId: 'o1', acceptedIssues: ['AmountMismatch', 'DuplicateTransaction'] });
+    verify.flush(null);
+    await flush(SALES_URL, { orders: [order({ status: 'ToDispatch', isPaid: true })], payments: [payment({ status: 'Verified' })] });
+    expect(el.textContent).toContain('Accepted');
+    expect(salesButton('Mark as dispatched')).toBeTruthy();
+  });
+
+  it('cannot accept a payment without a confirmed order', async () => {
+    await openWithSales({ payments: [payment({ orderId: null, issues: ['NoOrder'] })] });
+    expect(el.textContent).toContain('Confirm the order first');
+    expect(salesButton('paid')).toBeUndefined();
   });
 
   it('disconnects live updates when the page closes', async () => {

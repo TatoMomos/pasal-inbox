@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Pasal.Application.Ai;
 using Pasal.Domain.Messaging;
+using Pasal.Domain.Sales;
 
 namespace Pasal.Ai;
 
@@ -39,23 +40,80 @@ public sealed partial class ClaudeAssistant(AnthropicClient client, IOptions<AiO
         fully_answered = new { type = "boolean" },
     }, "reply", "source_ids", "fully_answered");
 
+    private static readonly string[] NullableString = ["string", "null"];
+    private static readonly string[] NullableNumber = ["number", "null"];
+
+    private static readonly Dictionary<string, JsonElement> OrderSchema = Schema(new
+    {
+        lines = new
+        {
+            type = "array",
+            items = Schema(new
+            {
+                product_id = new { type = "string" },
+                quantity = new { type = "integer" },
+                options = new { type = NullableString },
+            }, "product_id", "quantity", "options"),
+        },
+        customer_name = new { type = NullableString },
+        phone = new { type = NullableString },
+        address = new { type = NullableString },
+        not_in_catalog = new { type = "array", items = new { type = "string" } },
+    }, "lines", "customer_name", "phone", "address", "not_in_catalog");
+
+    private static readonly Dictionary<string, JsonElement> PaymentSchema = Schema(new
+    {
+        is_payment = new { type = "boolean" },
+        wallet = EnumOf<Wallet>(),
+        amount_npr = new { type = NullableNumber },
+        transaction_id = new { type = NullableString },
+        paid_at = new { type = NullableString },
+        outcome = EnumOf<PaymentOutcome>(),
+        confidence = EnumOf<LabelConfidence>(),
+    }, "is_payment", "wallet", "amount_npr", "transaction_id", "paid_at", "outcome", "confidence");
+
     public bool IsEnabled => true;
 
     public async Task<MessageLabel> SortAsync(IReadOnlyList<ChatLine> conversation, CancellationToken cancellationToken) =>
-        await AskAsync<MessageLabel>("sort", Prompts.Sort, conversation, SortSchema, Effort.Low, cancellationToken);
+        await AskAsync<MessageLabel>("sort", Prompts.Sort, Prompts.Conversation(conversation), SortSchema, Effort.Low, cancellationToken);
 
     public async Task<DraftReply> DraftReplyAsync(
         IReadOnlyList<ChatLine> conversation, ShopKnowledge shop, CancellationToken cancellationToken)
     {
         var answer = await AskAsync<ReplyAnswer>(
-            "reply", Prompts.Reply(shop), conversation, ReplySchema, Effort.Medium, cancellationToken);
+            "reply", Prompts.Reply(shop), Prompts.Conversation(conversation), ReplySchema, Effort.Medium, cancellationToken);
         return string.IsNullOrWhiteSpace(answer.Reply)
             ? throw new AiException("Claude returned an empty reply.", canRetry: true)
             : new DraftReply(answer.Reply.Trim(), answer.SourceIds, answer.FullyAnswered);
     }
 
+    public async Task<OrderReading> ReadOrderAsync(
+        IReadOnlyList<ChatLine> conversation, ShopKnowledge shop, CancellationToken cancellationToken) =>
+        await AskAsync<OrderReading>(
+            "order", Prompts.Order(shop), Prompts.Conversation(conversation), OrderSchema, Effort.Medium, cancellationToken);
+
+    public async Task<PaymentReading> ReadPaymentAsync(byte[] image, string contentType, CancellationToken cancellationToken) =>
+        await AskAsync<PaymentReading>("payment", Prompts.Payment, new List<BetaContentBlockParam>
+        {
+            new BetaImageBlockParam
+            {
+                Source = new BetaBase64ImageSource
+                {
+                    Data = Convert.ToBase64String(image),
+                    MediaType = contentType switch
+                    {
+                        "image/jpeg" => MediaType.ImageJpeg,
+                        "image/png" => MediaType.ImagePng,
+                        "image/webp" => MediaType.ImageWebP,
+                        _ => throw new AiException($"Unsupported image type {contentType}."),
+                    },
+                },
+            },
+            new BetaTextBlockParam { Text = "Read this image." },
+        }, PaymentSchema, Effort.Medium, cancellationToken);
+
     private async Task<T> AskAsync<T>(
-        string task, string system, IReadOnlyList<ChatLine> conversation,
+        string task, string system, BetaMessageContentParam content,
         Dictionary<string, JsonElement> schema, Effort effort, CancellationToken cancellationToken)
     {
         BetaMessage response;
@@ -70,7 +128,7 @@ public sealed partial class ClaudeAssistant(AnthropicClient client, IOptions<AiO
                 {
                     new() { Text = system, CacheControl = new BetaCacheControlEphemeral() },
                 },
-                Messages = [new BetaUserMessageParam { Content = Prompts.Conversation(conversation) }],
+                Messages = [new BetaUserMessageParam { Content = content }],
                 OutputConfig = new BetaOutputConfig { Effort = effort, Format = new BetaJsonOutputFormat { Schema = schema } },
                 // If a safety filter wrongly declines a message, another model answers in the same call.
                 Fallbacks = new Default(),
@@ -154,5 +212,12 @@ internal sealed class DisabledAssistant : IAiAssistant
 
     public Task<DraftReply> DraftReplyAsync(
         IReadOnlyList<ChatLine> conversation, ShopKnowledge shop, CancellationToken cancellationToken) =>
+        throw new AiException("AI is turned off.");
+
+    public Task<OrderReading> ReadOrderAsync(
+        IReadOnlyList<ChatLine> conversation, ShopKnowledge shop, CancellationToken cancellationToken) =>
+        throw new AiException("AI is turned off.");
+
+    public Task<PaymentReading> ReadPaymentAsync(byte[] image, string contentType, CancellationToken cancellationToken) =>
         throw new AiException("AI is turned off.");
 }

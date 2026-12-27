@@ -17,8 +17,8 @@
 - [ ] WhatsApp · Messenger · Instagram connectors (TikTok planned)
 - [x] AI message sorting and urgency flags (English, Nepali, Romanized Nepali)
 - [x] Reply suggestions based on the shop's catalog and FAQ, approved by a person before sending
-- [ ] Order extraction from conversations
-- [ ] Payment-screenshot reading and matching to orders
+- [x] Draft orders read from the conversation, then checked and confirmed by a person
+- [x] Payment-screenshot reading (eSewa, Khalti, bank) and matching to orders
 - [ ] Customer simulator for the public demo
 
 ## Tech stack
@@ -34,6 +34,10 @@ A modular monolith: webhook → signature check → save raw event once → outb
 - A reply is only retried when it definitely wasn't delivered. If delivery is unclear, it's marked "Not sent" for a person to check, so customers don't get duplicates
 - Customer messages treated as untrusted input to the AI; the AI only returns JSON and never acts on its own
 - AI drafts are checked in code: a price or source that isn't in the shop's data is flagged for the agent
+- The AI never sets prices or marks anything paid: prices come from the catalog, products are checked against it, and a phone number only counts if the customer typed it
+- Payment screenshots are compared with the order total and with every earlier transaction ID. An agent has to accept each problem found before the order is marked paid
+- Orders carry a version, so two agents can't overwrite each other
+- Images are identified by their content, size-limited, and served so a browser can't run them
 - One AI call per burst of messages, and a cached prompt, to keep costs down
 - AI test set (`tests/Pasal.AiEval`) that reports accuracy per task
 
@@ -57,9 +61,9 @@ Locally the API polls Telegram, so no public URL is needed. When deployed, set `
 
 ### Turn on the AI
 
-AI is off by default: calls are billed, and customer messages are sent to the Claude API. To turn it on, set `AI_ENABLED=true` and `ANTHROPIC_API_KEY` in `.env`, then run `docker compose up -d --build` again. Compose fills an empty catalog with a made-up shop, which the replies are based on.
+AI is off by default: calls are billed, and customer messages and images are sent to the Claude API. To turn it on, set `AI_ENABLED=true` and `ANTHROPIC_API_KEY` in `.env`, then run `docker compose up -d --build` again. Compose fills an empty catalog with a made-up shop, which the replies are based on.
 
-To measure the AI on the test set (32 real, billed calls):
+To measure the AI on the test set (41 real, billed calls):
 
 ```sh
 ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart

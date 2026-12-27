@@ -78,3 +78,17 @@ internal sealed class SortingWorker(IServiceScopeFactory scopes, WorkSignal sign
     protected override IRequest<bool> NextCommand { get; } = new SortNextMessageCommand();
     protected override Task WaitForWorkAsync(CancellationToken stoppingToken) => signal.WaitSortingAsync(PollInterval, stoppingToken);
 }
+
+internal sealed class DownloadWorker(IServiceScopeFactory scopes, WorkSignal signal, ILogger<DownloadWorker> logger)
+    : QueueWorker(scopes, logger)
+{
+    protected override IRequest<bool> NextCommand { get; } = new DownloadNextAttachmentCommand();
+    protected override Task WaitForWorkAsync(CancellationToken stoppingToken) => signal.WaitDownloadsAsync(PollInterval, stoppingToken);
+}
+
+internal sealed class ImageReadingWorker(IServiceScopeFactory scopes, WorkSignal signal, ILogger<ImageReadingWorker> logger)
+    : QueueWorker(scopes, logger)
+{
+    protected override IRequest<bool> NextCommand { get; } = new ReadNextImageCommand();
+    protected override Task WaitForWorkAsync(CancellationToken stoppingToken) => signal.WaitReadingAsync(PollInterval, stoppingToken);
+}

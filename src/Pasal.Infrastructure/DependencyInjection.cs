@@ -10,7 +10,7 @@ namespace Pasal.Infrastructure;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddInfrastructure(this IServiceCollection services, string connectionString, bool sortMessages)
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, string connectionString, bool useAi)
     {
         services.AddDbContext<PasalDbContext>(o => o.UseSqlServer(connectionString));
         services.AddScoped<IPasalDb>(sp => sp.GetRequiredService<PasalDbContext>());
@@ -20,9 +20,11 @@ public static class DependencyInjection
         services.AddSingleton<IWorkSignal>(sp => sp.GetRequiredService<WorkSignal>());
         services.AddHostedService<InboundWorker>();
         services.AddHostedService<OutboundWorker>();
-        if (sortMessages)
+        services.AddHostedService<DownloadWorker>();
+        if (useAi)
         {
             services.AddHostedService<SortingWorker>();
+            services.AddHostedService<ImageReadingWorker>();
         }
 
         return services;

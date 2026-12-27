@@ -12,3 +12,6 @@ textarea { flex: 1; padding: .5rem; border: 1px solid #6b7280; border-radius: .5
 button { padding: 0 1.25rem; border: 0; border-radius: .5rem; background: #1e3a8a; color: #fff; font: inherit; cursor: pointer; }
 button:disabled { background: #e5e7eb; color: #4b5563; cursor: default; }
 textarea:focus-visible, button:focus-visible, .log:focus-visible { outline: 2px solid #1e3a8a; outline-offset: 2px; }
+.image { display: block; margin-bottom: .25rem; }
+.image img { display: block; max-width: 100%; max-height: 16rem; border: 1px solid #d1d5db; border-radius: .5rem; }
+.image:focus-visible { outline: 2px solid #1e3a8a; outline-offset: 2px; }

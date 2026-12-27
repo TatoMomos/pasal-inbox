@@ -1,5 +1,6 @@
 using Pasal.Domain.Catalog;
 using Pasal.Domain.Messaging;
+using Pasal.Domain.Sales;
 
 namespace Pasal.Application.Ai;
 
@@ -16,7 +17,19 @@ public interface IAiAssistant
 
     /// <exception cref="AiException">The AI gave no usable answer.</exception>
     Task<DraftReply> DraftReplyAsync(IReadOnlyList<ChatLine> conversation, ShopKnowledge shop, CancellationToken cancellationToken);
+
+    /// <exception cref="AiException">The AI gave no usable answer.</exception>
+    Task<OrderReading> ReadOrderAsync(IReadOnlyList<ChatLine> conversation, ShopKnowledge shop, CancellationToken cancellationToken);
+
+    /// <exception cref="AiException">The AI gave no usable answer.</exception>
+    Task<PaymentReading> ReadPaymentAsync(byte[] image, string contentType, CancellationToken cancellationToken);
 }
+
+/// <summary>An order as the AI understood it. Nothing here is verified yet, and it has no prices on purpose.</summary>
+public sealed record OrderReading(
+    IReadOnlyList<OrderReadingLine> Lines, string? CustomerName, string? Phone, string? Address, IReadOnlyList<string> NotInCatalog);
+
+public sealed record OrderReadingLine(string ProductId, int Quantity, string? Options);
 
 /// <summary>One message as the AI sees it, oldest first. Customer text is untrusted.</summary>
 public sealed record ChatLine(bool FromCustomer, string Text);

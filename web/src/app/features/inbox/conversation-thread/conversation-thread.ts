@@ -55,9 +55,13 @@ export class ConversationThread {
   constructor() {
     afterRenderEffect(() => {
       this.messages();
-      const el = this.log()?.nativeElement;
-      if (el) el.scrollTop = el.scrollHeight;
+      this.scrollToEnd();
     });
+  }
+
+  protected scrollToEnd(): void {
+    const el = this.log()?.nativeElement;
+    if (el) el.scrollTop = el.scrollHeight;
   }
 
   protected use(suggestion: Suggestion): void {

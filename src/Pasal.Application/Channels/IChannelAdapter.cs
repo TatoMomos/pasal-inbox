@@ -16,12 +16,19 @@ public interface IChannelAdapter
     IReadOnlyList<InboundMessage> Parse(string payload);
 
     Task<SendResult> SendAsync(OutboundMessage message, CancellationToken cancellationToken);
+
+    /// <summary>Fetches a file a customer sent, up to <see cref="Attachment.MaxBytes"/>.</summary>
+    Task<DownloadResult> DownloadAsync(string fileId, CancellationToken cancellationToken);
 }
 
 public sealed record InboundMessage(
-    ExternalMessageKey Key, string PlatformChatId, string CustomerName, string Text, DateTimeOffset SentAt);
+    ExternalMessageKey Key, string PlatformChatId, string CustomerName, string Text, DateTimeOffset SentAt,
+    string? ImageFileId = null);
 
 public sealed record OutboundMessage(string PlatformChatId, string Text);
+
+/// <param name="Content">Null when the download failed.</param>
+public sealed record DownloadResult(byte[]? Content, bool CanRetry = false);
 
 public sealed record SendResult(
     ExternalMessageKey? Key, string? Error = null, bool CanRetry = false, TimeSpan? RetryAfter = null)

@@ -4,6 +4,13 @@
   @for (m of messages(); track m.id) {
     <div class="message" [class.outbound]="m.direction === 'Outbound'">
       <span class="visually-hidden">{{ m.direction === 'Outbound' ? 'You' : customerName() }}:</span>
+      @if (m.image?.state === 'Stored') {
+        <a class="image" [href]="'/api/images/' + m.image!.id" target="_blank" rel="noopener">
+          <img [src]="'/api/images/' + m.image!.id" alt="Image from the customer. Open full size." (load)="scrollToEnd()">
+        </a>
+      } @else if (m.image?.state === 'Failed') {
+        <p class="failed">This image couldn't be downloaded.</p>
+      }
       <p>{{ m.text }}</p>
       <span class="meta">
         <time [attr.datetime]="m.sentAt">{{ m.sentAt | date: 'MMM d, HH:mm' }}</time>

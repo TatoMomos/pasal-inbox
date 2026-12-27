@@ -8,6 +8,7 @@ using Pasal.Ai;
 using Pasal.Application.Ai;
 using Pasal.Application.Catalog;
 using Pasal.Domain.Messaging;
+using Pasal.Domain.Sales;
 
 namespace Pasal.UnitTests;
 
@@ -59,6 +60,31 @@ public sealed class ClaudeAssistantTests
         var line = Assert.Single(lines.RootElement.EnumerateArray());
         Assert.Equal("customer", line.GetProperty("from").GetString());
         Assert.Equal(attack, line.GetProperty("text").GetString());
+    }
+
+    [Fact]
+    public async Task Payment_image_is_sent_as_an_image_and_unreadable_fields_stay_empty()
+    {
+        var api = new FakeApi("""{"is_payment":true,"wallet":"esewa","amount_npr":1500.5,"transaction_id":null,"paid_at":null,"outcome":"completed","confidence":"low"}""");
+
+        var reading = await api.Assistant.ReadPaymentAsync([1, 2, 3], "image/png", CancellationToken.None);
+
+        Assert.Equal(new PaymentReading(true, Wallet.Esewa, 1500.5m, null, null, PaymentOutcome.Completed, LabelConfidence.Low), reading);
+        var source = api.Request.GetProperty("messages")[0].GetProperty("content")[0].GetProperty("source");
+        Assert.Equal("image/png", source.GetProperty("media_type").GetString());
+        Assert.Equal("AQID", source.GetProperty("data").GetString());
+    }
+
+    [Fact]
+    public async Task Order_reading_keeps_products_and_choices()
+    {
+        var api = new FakeApi("""{"lines":[{"product_id":"product-1","quantity":2,"options":null}],"customer_name":"Sita","phone":null,"address":null,"not_in_catalog":["shoes"]}""");
+
+        var reading = await api.Assistant.ReadOrderAsync(Conversation, Shop, CancellationToken.None);
+
+        Assert.Equal(new OrderReadingLine("product-1", 2, null), Assert.Single(reading.Lines));
+        Assert.Null(reading.Phone);
+        Assert.Equal(["shoes"], reading.NotInCatalog);
     }
 
     [Theory]

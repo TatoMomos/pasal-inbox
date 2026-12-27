@@ -47,15 +47,20 @@ export class InboxStore {
   private readonly refreshConversations = refresher(this.conversationsResource);
   private readonly refreshMessages = refresher(this.messagesResource);
 
+  private conversationChanged?: () => void;
+
   constructor() {
     const disconnect = this.live.connect({
       changed: (id) => {
         this.refreshConversations();
-        if (id === this.selectedId()) this.refreshMessages();
+        if (id !== this.selectedId()) return;
+        this.refreshMessages();
+        this.conversationChanged?.();
       },
       connected: () => {
         this.refreshConversations();
         this.refreshMessages();
+        this.conversationChanged?.();
       },
     });
     inject(DestroyRef).onDestroy(() => {
@@ -75,6 +80,11 @@ export class InboxStore {
         untracked(() => this.http.post(`/api/conversations/${open.id}/read`, null).subscribe({ error: () => undefined }));
       }
     });
+  }
+
+  /** Called when the open conversation may have changed on the server. */
+  onConversationChanged(callback: () => void): void {
+    this.conversationChanged = callback;
   }
 
   /** Reusing `messageId` when retrying makes sure the customer gets the reply once. */
@@ -109,12 +119,12 @@ export class InboxStore {
   }
 }
 
-function lastValue<T>(resource: HttpResourceRef<T | undefined>) {
+export function lastValue<T>(resource: HttpResourceRef<T | undefined>) {
   return computed(() => (resource.hasValue() ? resource.value() : undefined));
 }
 
 /** `reload()` does nothing while a request is running, so remember to reload once it finishes. */
-function refresher(resource: HttpResourceRef<unknown>): () => void {
+export function refresher(resource: HttpResourceRef<unknown>): () => void {
   const requested = signal(false);
   effect(() => {
     if (requested() && !resource.isLoading()) {

@@ -1,6 +1,7 @@
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Pasal.Application.Ai;
+using Pasal.Application.Sales;
 using Pasal.Domain.Messaging;
 
 namespace Pasal.Application.Inbox;
@@ -60,10 +61,7 @@ public sealed class SuggestReplyHandler(IPasalDb db, IAiAssistant ai, TimeProvid
         }
 
         var conversation = await ConversationHistory.UpToAsync(db, last, cancellationToken);
-        // A fixed order keeps the prompt identical between calls, so it can be cached.
-        var shop = new ShopKnowledge(
-            await db.Products.AsNoTracking().OrderBy(p => p.Id).ToListAsync(cancellationToken),
-            await db.FaqEntries.AsNoTracking().OrderBy(f => f.Id).ToListAsync(cancellationToken));
+        var shop = await ShopData.LoadAsync(db, cancellationToken);
 
         DraftReply draft;
         try

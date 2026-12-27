@@ -9,10 +9,14 @@ public sealed record ConversationDto(
     MessageCategory? Category, LabelConfidence? CategoryConfidence, bool IsUrgent);
 
 public sealed record MessageDto(
-    Guid Id, MessageDirection Direction, string Text, DateTimeOffset SentAt, MessageStatus Status, string? Error)
+    Guid Id, MessageDirection Direction, string Text, DateTimeOffset SentAt, MessageStatus Status, string? Error,
+    ImageDto? Image = null)
 {
     public static MessageDto From(Message m) => new(m.Id, m.Direction, m.Text, m.SentAt, m.Status, m.Error);
 }
+
+/// <summary>An image in a message. It can be shown once its state is Stored.</summary>
+public sealed record ImageDto(Guid Id, AttachmentState State);
 
 public sealed record GetConversationsQuery : IRequest<IReadOnlyList<ConversationDto>>;
 
@@ -50,6 +54,10 @@ public sealed class GetMessagesHandler(IPasalDb db) : IRequestHandler<GetMessage
             .Take(Limit)
             .ToListAsync(cancellationToken);
         latest.Reverse();
-        return latest.ConvertAll(MessageDto.From);
+        var images = await db.Attachments
+            .Where(a => a.ConversationId == request.ConversationId)
+            .Select(a => new { a.MessageId, Image = new ImageDto(a.Id, a.State) })
+            .ToDictionaryAsync(a => a.MessageId, a => a.Image, cancellationToken);
+        return latest.ConvertAll(m => MessageDto.From(m) with { Image = images.GetValueOrDefault(m.Id) });
     }
 }

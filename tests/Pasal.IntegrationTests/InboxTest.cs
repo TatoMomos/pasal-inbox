@@ -17,6 +17,7 @@ public abstract class InboxTest(PasalApp app) : IDisposable
     protected PasalApp App { get; } = app;
     protected HttpClient Client => _client;
     protected long ChatId => _chatId;
+    protected string CustomerName => _customer;
 
     public void Dispose()
     {

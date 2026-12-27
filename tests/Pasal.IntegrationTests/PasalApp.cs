@@ -68,7 +68,24 @@ public sealed class FakeTelegram : HttpMessageHandler
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        var path = request.RequestUri!.AbsolutePath;
+        if (path.StartsWith("/file/", StringComparison.Ordinal))
+        {
+            var name = Encoding.UTF8.GetBytes(path.Split('/')[^1]);
+            var isImage = !path.Contains("html", StringComparison.Ordinal);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(isImage ? [0xFF, 0xD8, 0xFF, .. name] : name) };
+        }
+
         using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+        if (path.EndsWith("/getFile", StringComparison.Ordinal))
+        {
+            return Json(HttpStatusCode.OK, JsonSerializer.Serialize(new
+            {
+                ok = true,
+                result = new { file_path = $"photos/{body.RootElement.GetProperty("file_id").GetString()}" },
+            }));
+        }
+
         var chatId = body.RootElement.GetProperty("chat_id").GetInt64();
         if (RefuseOnce.TryRemove(chatId, out _))
         {

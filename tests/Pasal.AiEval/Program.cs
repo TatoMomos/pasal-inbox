@@ -10,7 +10,9 @@ using Pasal.Ai;
 using Pasal.Application.Ai;
 using Pasal.Application.Catalog;
 using Pasal.Domain.Catalog;
+using Pasal.Application.Sales;
 using Pasal.Domain.Messaging;
+using Pasal.Domain.Sales;
 
 #pragma warning disable CA1869 // Used once.
 var json = new JsonSerializerOptions(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
@@ -63,6 +65,39 @@ await Parallel.ForEachAsync(cases.Reply, parallel, async (c, ct) =>
     }
 });
 
+await Parallel.ForEachAsync(cases.Order, parallel, async (c, ct) =>
+{
+    var name = string.Join(" / ", c.Chat);
+    try
+    {
+        var chat = c.Chat.Select(text => new ChatLine(true, text)).ToList();
+        var (items, delivery, notes) = OrderReader.Check(await assistant.ReadOrderAsync(chat, shop, ct), shop, chat);
+        var found = items.GroupBy(i => i.Product.Name).ToDictionary(g => g.Key, g => g.Sum(i => i.Quantity));
+        var passed = found.Count == c.Items.Count && found.All(f => c.Items.GetValueOrDefault(f.Key) == f.Value)
+            && delivery.Phone == c.Phone && notes.Length > 0 == c.NotInCatalog;
+        Record("order", passed, $"{name} => {string.Join(", ", found.Select(f => $"{f.Value} x {f.Key}"))}; phone '{delivery.Phone}'; {notes}");
+    }
+    catch (AiException ex)
+    {
+        Record("order", false, $"{name} => {ex.Message}");
+    }
+});
+
+await Parallel.ForEachAsync(cases.Payment, parallel, async (c, ct) =>
+{
+    try
+    {
+        var image = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "images", c.Image), ct);
+        var r = await assistant.ReadPaymentAsync(image, "image/png", ct);
+        var passed = r.IsPayment == c.IsPayment && r.AmountNpr == c.AmountNpr && r.TransactionId == c.TransactionId && r.Outcome == c.Outcome;
+        Record("payment", passed, $"{c.Image} => {r}");
+    }
+    catch (AiException ex)
+    {
+        Record("payment", false, $"{c.Image} => {ex.Message}");
+    }
+});
+
 Console.WriteLine($"\nModel: {options.Model}");
 foreach (var task in results.GroupBy(r => r.Task).OrderBy(g => g.Key))
 {
@@ -87,8 +122,12 @@ static IReadOnlyList<T> WithIds<T>(IReadOnlyList<T> items) where T : class
     return items;
 }
 
-internal sealed record Cases(SortCase[] Sort, ReplyCase[] Reply);
+internal sealed record Cases(SortCase[] Sort, ReplyCase[] Reply, OrderCase[] Order, PaymentCase[] Payment);
 
 internal sealed record SortCase(string Text, MessageCategory Category, bool Urgent, CustomerLanguage Language);
 
 internal sealed record ReplyCase(string Text, bool NeedsCheck, string[] MustContain, string[] MustNotContain);
+
+internal sealed record OrderCase(string[] Chat, Dictionary<string, int> Items, string Phone, bool NotInCatalog);
+
+internal sealed record PaymentCase(string Image, bool IsPayment, decimal? AmountNpr, string? TransactionId, PaymentOutcome Outcome);

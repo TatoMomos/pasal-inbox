@@ -1,0 +1,50 @@
+<section class="panel" aria-labelledby="sales-heading">
+  <h2 id="sales-heading">Orders</h2>
+  @if (store.error()) { <p class="warn" role="alert">{{ store.error() }}</p> }
+  @if (store.sales(); as sales) {
+    @for (p of sales.payments; track p.id) {
+      <pasal-payment-card [payment]="p" [orders]="sales.orders" />
+    }
+
+    <div class="actions">
+      @if (inbox.aiEnabled()) {
+        <button type="button" [disabled]="store.busy()" (click)="store.startDraft(true)">
+          {{ store.draft() ? 'Refill the draft from the chat' : 'Create order from chat' }}
+        </button>
+      }
+      @if (!store.draft()) {
+        <button type="button" class="plain" [disabled]="store.busy()" (click)="store.startDraft(false)">Start an empty order</button>
+      }
+    </div>
+    @if (store.busy()) { <p role="status">Working…</p> }
+
+    @if (store.draft(); as draft) { <pasal-order-editor [order]="draft" /> }
+
+    @for (o of placed(); track o.id) {
+      <section class="card" [attr.aria-label]="'Order: ' + statusLabels[o.status]">
+        <h3>{{ statusLabels[o.status] }}</h3>
+        <ul>
+          @for (l of o.lines; track $index) {
+            <li>{{ l.quantity }} × {{ l.productName }}{{ l.options ? ' (' + l.options + ')' : '' }}</li>
+          }
+        </ul>
+        <p>{{ o.customerName }}, {{ o.phone }}<br>{{ o.address }}</p>
+        <p class="total">
+          Rs {{ o.total | number }} · {{ o.isPaid ? 'Paid' : o.isCashOnDelivery ? 'Cash on delivery' : 'Not paid' }}
+        </p>
+        <div class="actions">
+          @if (o.status === 'ToDispatch') {
+            <button type="button" [disabled]="store.busy()" (click)="store.act(o, 'Dispatch')">Mark as dispatched</button>
+          }
+          @if (o.status === 'ToDispatch' || o.status === 'AwaitingPayment') {
+            <button type="button" class="plain" [disabled]="store.busy()" (click)="store.act(o, 'Cancel')">Cancel order</button>
+          }
+        </div>
+      </section>
+    }
+  } @else if (store.failed()) {
+    <p class="warn" role="alert">Couldn't load orders.</p>
+  } @else {
+    <p>Loading…</p>
+  }
+</section>

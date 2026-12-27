@@ -19,7 +19,7 @@
         <p>When a customer messages your Telegram bot, the conversation appears here.</p>
       </div>
     } @else {
-      <div class="panes">
+      <div class="panes" [class.open]="store.selectedId()">
         <nav aria-label="Conversations">
           <pasal-conversation-list [conversations]="conversations" [selectedId]="store.selectedId()" />
         </nav>
@@ -37,6 +37,7 @@
             <p class="hint">Choose a conversation to read it.</p>
           }
         </div>
+        @if (store.selectedId()) { <pasal-sales-panel class="sales" /> }
       </div>
     }
   } @else if (store.conversationsFailed()) {

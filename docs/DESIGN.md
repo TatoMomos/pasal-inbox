@@ -90,6 +90,7 @@ public interface IChannelAdapter
     string? GetEventKey(string payload);
     IReadOnlyList<InboundMessage> Parse(string payload);
     Task<SendResult> SendAsync(OutboundMessage message, CancellationToken ct);
+    Task<DownloadResult> DownloadAsync(string fileId, CancellationToken ct);
 }
 ```
 
@@ -109,7 +110,14 @@ public interface IChannelAdapter
 - **Reply requests are idempotent:** the browser picks the message ID, so a double click or network retry creates one message.
 - **Concurrency:** a version column on Conversation and Order, so two agents can't approve the same reply twice.
 
-### 4.3 Data model (core)
+### 4.3 Orders and payments
+- **Order steps:** Draft → Awaiting payment → To dispatch → Dispatched, or Cancelled before dispatch. Cash on delivery skips "Awaiting payment". Only a draft can be edited, and it needs items, name, phone and address before it can be confirmed. A conversation has at most one open draft (unique index).
+- **Images:** the webhook only stores the platform's file ID. A worker downloads the image (JPEG, PNG or WebP by content, up to 3.5 MB) into the database, and a second worker has the AI read it when AI is on.
+- **Matching** is plain code, not AI. A screenshot is paired with the order whose total is exactly the amount, otherwise with the newest one awaiting payment. The agent sees every problem: no order, amount missing or different, transaction ID missing or already used, payment not completed, image hard to read.
+- **Accepting a payment** sends back the problems the agent saw. If a new one appeared in the meantime, it's refused.
+- **Not done yet:** stock is checked but not reduced, one payment covers one whole order (no part payments), and images are kept until deleted by hand. There is no page listing orders across conversations.
+
+### 4.4 Data model (core)
 `Shop`, `Agent`, `Channel` (credentials stored by reference, never in the database as plain text), `Customer` (one per channel identity, with optional merging), `Conversation`, `Message` (direction, text, attachments, platform ID, AI labels), `AiSuggestion` (status: proposed → sent / discarded, plus whether the agent edited it), `Product`, `FaqEntry`, `Order` + `OrderLine`, `PaymentProof` (extracted fields + confidence + status), `AuditEvent`.
 
 ## 5. AI design
@@ -140,7 +148,7 @@ public interface IChannelAdapter
 Handled through prompt instructions plus examples in the test set. There's no separate translation step: the model reads the mixed language directly. The reply is written in the language the customer used.
 
 ### 5.4 Test set
-`tests/Pasal.AiEval`: 24 sorting and 8 reply cases so far, growing to about 60 hand-written conversations (English, Nepali, Romanized Nepali, mixed), each with the expected category, order fields and payment fields. It runs on request and in a weekly CI job, not on every push, because it calls the paid API. It reports accuracy for each task, so changes to prompts or models are judged by numbers.
+`tests/Pasal.AiEval`: 24 sorting, 8 reply, 6 order and 3 payment-image cases so far (the images are made up), growing to about 60 hand-written conversations (English, Nepali, Romanized Nepali, mixed), each with the expected category, order fields and payment fields. It runs on request and in a weekly CI job, not on every push, because it calls the paid API. It reports accuracy for each task, so changes to prompts or models are judged by numbers.
 
 ## 6. Frontend (Angular)
 - **Inbox:** conversation list with channel icon, category label, unread and urgent markers; live updates through SignalR.
@@ -171,8 +179,8 @@ Docker Compose for local use. Hosting options to compare on cost: Azure App Serv
 |---|---|---|---|
 | M0 ✅ | Repo skeleton | Solution layout, CI running, Docker Compose with SQL Server, README skeleton | Done 14 Dec (local; CI runs on the first push) |
 | M1 | Telegram end to end | Telegram message → saved → shown live in the Angular inbox → manual reply goes back to Telegram | Done 27 Dec; still to try with a real bot |
-| M2 | AI sorting + reply suggestions | Labels and grounded suggestions appear, and the approve-to-send flow works; first test set | Code done 27 Dec; test set (32 cases) not run against the real API yet |
-| M3 | Orders + payment screenshots | Draft order from a conversation; screenshot extraction and matching | 3 Jan |
+| M2 | AI sorting + reply suggestions | Labels and grounded suggestions appear, and the approve-to-send flow works; first test set | Code done 27 Dec; test set not run against the real API yet |
+| M3 | Orders + payment screenshots | Draft order from a conversation; screenshot extraction and matching | Code done 27 Dec; not run against the real API or real screenshots yet |
 | M4 | WhatsApp + Messenger + Instagram | All three working in development mode; contract tests | 10 Jan |
 | M5 | Demo + deploy | Simulator, demo budget, public URL, README GIF, architecture diagram | 15 Jan |
 | M6 | Inbox MCP server | `Pasal.Mcp` project (official C# MCP SDK) exposing the tools in § 12 over stdio (Claude Code/Desktop) and HTTP; read-only tools plus one tool that creates a draft for review | late Jan |
@@ -183,7 +191,9 @@ Docker Compose for local use. Hosting options to compare on cost: Azure App Serv
 3. SQL Server vs PostgreSQL in production (SQL Server matches more job listings; PostgreSQL is cheaper to host).
 4. Agent login (§ 7) has no milestone yet. It must be in place before anything is deployed (M5).
 5. The catalog and FAQ screen (§ 6) has no milestone yet. Until then the catalog is the seeded demo shop.
-6. Final name: check for clashes with existing products before publishing.
+6. An orders page across conversations, and reducing stock when an order is confirmed, have no milestone yet.
+7. How long to keep customers' payment screenshots. Decide before any real shop uses it.
+8. Final name: check for clashes with existing products before publishing.
 
 ## 12. MCP server (M6)
 

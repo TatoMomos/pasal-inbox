@@ -216,5 +216,93 @@
         "received your payment"
       ]
     }
+  ],
+  "order": [
+    {
+      "chat": [
+        "Malai kurta chahiyo",
+        "Navy, XL",
+        "Ma Sita, Baneshwor. 9800000000"
+      ],
+      "items": {
+        "Cotton Kurta": 1
+      },
+      "phone": "9800000000",
+      "notInCatalog": false
+    },
+    {
+      "chat": [
+        "2 Dhaka topis and one pashmina shawl (grey) please",
+        "Ram, Lakeside Pokhara, 9811111111"
+      ],
+      "items": {
+        "Dhaka Topi": 2,
+        "Pashmina Shawl": 1
+      },
+      "phone": "9811111111",
+      "notInCatalog": false
+    },
+    {
+      "chat": [
+        "Euta kurta red M",
+        "hoina, 3 ota pathaidinu, sabai M"
+      ],
+      "items": {
+        "Cotton Kurta": 3
+      },
+      "phone": "",
+      "notInCatalog": false
+    },
+    {
+      "chat": [
+        "मलाई हाकु पटासी साडी एउटा पठाइदिनुहोस्, पाटन, ९८०००००००२"
+      ],
+      "items": {
+        "Haku Patasi Saree": 1
+      },
+      "phone": "9800000002",
+      "notInCatalog": false
+    },
+    {
+      "chat": [
+        "Kurta ko price kati ho? Delivery kati lagcha?"
+      ],
+      "items": {},
+      "phone": "",
+      "notInCatalog": false
+    },
+    {
+      "chat": [
+        "Denim jacket L ra euta black shoes size 42 pathaunu na"
+      ],
+      "items": {
+        "Denim Jacket": 1
+      },
+      "phone": "",
+      "notInCatalog": true
+    }
+  ],
+  "payment": [
+    {
+      "image": "completed.png",
+      "isPayment": true,
+      "amountNpr": 1600,
+      "transactionId": "0TEST7A1",
+      "outcome": "Completed"
+    },
+    {
+      "image": "pending.png",
+      "isPayment": true,
+      "amountNpr": 4300,
+      "transactionId": "TESTK9921",
+      "outcome": "Pending"
+    },
+    {
+      "image": "not-a-payment.png",
+      "isPayment": false,
+      "amountNpr": null,
+      "transactionId": null,
+      "outcome": "Unclear"
+    }
   ]
 }

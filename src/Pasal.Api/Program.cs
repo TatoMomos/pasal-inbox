@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Pasal.Ai;
 using Pasal.Api.Inbox;
+using Pasal.Api.Sales;
 using Pasal.Api.Webhooks;
 using Pasal.Application.Ai;
 using Pasal.Application.Inbox;
@@ -19,7 +20,7 @@ builder.Services.AddChannels(builder.Configuration);
 builder.Services.AddAi(builder.Configuration);
 builder.Services.AddInfrastructure(builder.Configuration.GetConnectionString("Pasal")
     ?? throw new InvalidOperationException("Set ConnectionStrings:Pasal (see README, Running locally)."),
-    sortMessages: builder.Configuration.GetValue<bool>("Ai:Enabled"));
+    useAi: builder.Configuration.GetValue<bool>("Ai:Enabled"));
 
 var app = builder.Build();
 
@@ -61,6 +62,7 @@ app.MapGet("/api/info", (IAiAssistant ai) =>
     .WithName("GetApiInfo");
 
 app.MapInbox();
+app.MapSales();
 app.MapWebhooks();
 app.MapHub<InboxHub>("/hubs/inbox");
 

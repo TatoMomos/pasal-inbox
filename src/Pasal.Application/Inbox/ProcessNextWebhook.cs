@@ -44,6 +44,7 @@ public sealed class ProcessNextWebhookHandler(
         if (changed.Count > 0)
         {
             signal.SortingReady();
+            signal.DownloadsReady();
         }
 
         foreach (var id in changed)
@@ -79,7 +80,13 @@ public sealed class ProcessNextWebhookHandler(
                 db.Conversations.Add(conversation);
             }
 
-            db.Messages.Add(conversation.Receive(inbound.Key, inbound.CustomerName, inbound.Text, inbound.SentAt));
+            var message = conversation.Receive(inbound.Key, inbound.CustomerName, inbound.Text, inbound.SentAt);
+            db.Messages.Add(message);
+            if (inbound.ImageFileId is { } fileId)
+            {
+                db.Attachments.Add(Attachment.For(message, fileId, clock.GetUtcNow()));
+            }
+
             changed.Add(conversation.Id);
         }
 

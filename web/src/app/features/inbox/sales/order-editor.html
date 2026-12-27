@@ -1,0 +1,43 @@
+<form class="card" aria-label="Draft order" (submit)="save($event)">
+  <h3>Draft order</h3>
+  @for (line of orderForm.lines; track $index) {
+    <fieldset>
+      <legend class="visually-hidden">Item {{ $index + 1 }}</legend>
+      <label>Product
+        <select [formField]="line.productId">
+          @for (p of store.products(); track p.id) {
+            <option [value]="p.id">{{ p.name }} (Rs {{ p.priceNpr | number }})</option>
+          }
+        </select>
+      </label>
+      <div class="pair">
+        <label>Quantity <input type="number" step="1" [formField]="line.quantity"></label>
+        <label>Size, colour <input type="text" [formField]="line.options"></label>
+      </div>
+      <button type="button" class="plain" (click)="removeLine($index)">Remove item {{ $index + 1 }}</button>
+    </fieldset>
+  }
+  <button type="button" class="plain" [disabled]="store.products().length === 0" (click)="addLine()">Add item</button>
+
+  <label>Name <input type="text" [formField]="orderForm.customerName"></label>
+  <label>Phone <input type="text" inputmode="tel" [formField]="orderForm.phone"></label>
+  <label>Address <input type="text" [formField]="orderForm.address"></label>
+  <label>Delivery fee (Rs) <input type="number" step="any" [formField]="orderForm.deliveryFee"></label>
+
+  @if (order().notes) { <p class="warn">{{ order().notes }}</p> }
+  @for (name of outOfStock(); track name) { <p class="warn">Not enough {{ name }} in stock.</p> }
+
+  @if (dirty()) {
+    <p>Save your changes to update the total.</p>
+  } @else {
+    <p class="total">Total: Rs {{ order().total | number }}</p>
+    @if (missing()) { <p>Still needed: {{ missing() }}</p> }
+  }
+
+  <div class="actions">
+    <button type="submit" [disabled]="!canSave()">Save changes</button>
+    <button type="button" [disabled]="!canConfirm()" (click)="store.act(order(), 'Confirm')">Confirm, wait for payment</button>
+    <button type="button" [disabled]="!canConfirm()" (click)="store.act(order(), 'ConfirmCashOnDelivery')">Confirm, cash on delivery</button>
+    <button type="button" class="plain" [disabled]="store.busy()" (click)="store.act(order(), 'Cancel')">Cancel order</button>
+  </div>
+</form>

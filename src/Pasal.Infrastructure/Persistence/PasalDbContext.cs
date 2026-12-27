@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Design;
 using Pasal.Application;
 using Pasal.Domain.Catalog;
 using Pasal.Domain.Messaging;
+using Pasal.Domain.Sales;
 
 namespace Pasal.Infrastructure.Persistence;
 
@@ -14,6 +15,9 @@ public sealed class PasalDbContext(DbContextOptions<PasalDbContext> options) : D
     public DbSet<AiSuggestion> Suggestions => Set<AiSuggestion>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<FaqEntry> FaqEntries => Set<FaqEntry>();
+    public DbSet<Attachment> Attachments => Set<Attachment>();
+    public DbSet<Order> Orders => Set<Order>();
+    public DbSet<PaymentProof> PaymentProofs => Set<PaymentProof>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -69,6 +73,55 @@ public sealed class PasalDbContext(DbContextOptions<PasalDbContext> options) : D
         {
             e.Property(f => f.Question).HasMaxLength(500);
             e.Property(f => f.Answer).HasMaxLength(2000);
+        });
+
+        modelBuilder.Entity<Attachment>(e =>
+        {
+            e.Property(a => a.Id).ValueGeneratedNever();
+            e.Property(a => a.PlatformFileId).HasMaxLength(Attachment.MaxFileIdLength);
+            e.Property(a => a.ContentType).HasMaxLength(50);
+            e.HasOne<Message>().WithOne().HasForeignKey<Attachment>(a => a.MessageId);
+            e.HasIndex(a => a.ConversationId);
+            e.HasIndex(a => new { a.State, a.NextDownloadAt });
+            e.HasIndex(a => new { a.ReadState, a.NextReadAt });
+        });
+
+        modelBuilder.Entity<Order>(e =>
+        {
+            e.Property(o => o.Id).ValueGeneratedNever();
+            e.Property(o => o.CustomerName).HasMaxLength(Order.MaxTextLength);
+            e.Property(o => o.Phone).HasMaxLength(Order.MaxTextLength);
+            e.Property(o => o.Address).HasMaxLength(Order.MaxTextLength);
+            e.Property(o => o.Notes).HasMaxLength(Order.MaxTextLength);
+            e.Property(o => o.DeliveryFee).HasPrecision(12, 2);
+            e.Property(o => o.Version).IsRowVersion();
+            e.Ignore(o => o.Total);
+            e.Ignore(o => o.Missing);
+            e.HasOne<Conversation>().WithMany().HasForeignKey(o => o.ConversationId);
+            e.HasMany(o => o.Lines).WithOne().HasForeignKey("OrderId").IsRequired();
+            // One open draft per conversation, even if two agents start one at once.
+            e.HasIndex(o => o.ConversationId, "IX_Orders_OpenDraft").IsUnique().HasFilter("[Status] = 0");
+            e.HasIndex(o => new { o.ConversationId, o.CreatedAt });
+        });
+
+        modelBuilder.Entity<OrderLine>(e =>
+        {
+            e.ToTable("OrderLines");
+            e.Property(l => l.ProductName).HasMaxLength(200);
+            e.Property(l => l.Options).HasMaxLength(Order.MaxTextLength);
+            e.Property(l => l.UnitPrice).HasPrecision(12, 2);
+        });
+
+        modelBuilder.Entity<PaymentProof>(e =>
+        {
+            e.Property(p => p.Id).ValueGeneratedNever();
+            e.Property(p => p.AmountNpr).HasPrecision(12, 2);
+            e.Property(p => p.TransactionId).HasMaxLength(PaymentProof.MaxTransactionIdLength);
+            e.Property(p => p.PaidAt).HasMaxLength(PaymentProof.MaxTransactionIdLength);
+            e.Property(p => p.Version).IsRowVersion();
+            e.HasOne<Attachment>().WithOne().HasForeignKey<PaymentProof>(p => p.AttachmentId);
+            e.HasIndex(p => new { p.ConversationId, p.CreatedAt });
+            e.HasIndex(p => p.TransactionId);
         });
     }
 }

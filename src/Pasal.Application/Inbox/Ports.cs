@@ -12,4 +12,6 @@ public interface IWorkSignal
     void InboundReady();
     void OutboundReady();
     void SortingReady();
+    void DownloadsReady();
+    void ReadingReady();
 }
