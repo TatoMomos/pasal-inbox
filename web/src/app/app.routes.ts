@@ -20,5 +20,11 @@ export const routes: Routes = [
     canActivate: [signedInGuard],
     loadComponent: () => import('./features/inbox/inbox-page/inbox-page').then((m) => m.InboxPage),
   },
+  {
+    path: 'catalog',
+    title: 'Catalog · Pasal Inbox',
+    canActivate: [signedInGuard],
+    loadComponent: () => import('./features/catalog/catalog-page').then((m) => m.CatalogPage),
+  },
   { path: '**', redirectTo: 'inbox' },
 ];

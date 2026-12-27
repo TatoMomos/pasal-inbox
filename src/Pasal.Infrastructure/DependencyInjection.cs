@@ -36,12 +36,15 @@ public static class DependencyInjection
         await scope.ServiceProvider.GetRequiredService<PasalDbContext>().Database.MigrateAsync();
     }
 
-    /// <summary>Fills an empty catalog with a made-up shop, for local use and the demo.</summary>
+    /// <summary>
+    /// Fills the catalog of a new database with a made-up shop, for local use and the demo. Call it before the
+    /// accounts are created: once someone can sign in, an empty catalog means the owner emptied it.
+    /// </summary>
     public static async Task SeedDemoCatalogAsync(this IServiceProvider services)
     {
         await using var scope = services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<PasalDbContext>();
-        if (!await db.Products.AnyAsync() && !await db.FaqEntries.AnyAsync())
+        if (!await db.Users.AnyAsync() && !await db.Products.AnyAsync() && !await db.FaqEntries.AnyAsync())
         {
             db.Products.AddRange(DemoCatalog.Products());
             db.FaqEntries.AddRange(DemoCatalog.Faq());

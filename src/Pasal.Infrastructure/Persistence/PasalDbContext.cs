@@ -77,12 +77,14 @@ public sealed class PasalDbContext(DbContextOptions<PasalDbContext> options)
             e.Property(p => p.Name).HasMaxLength(200);
             e.Property(p => p.Details).HasMaxLength(2000);
             e.Property(p => p.PriceNpr).HasPrecision(12, 2);
+            e.Property(p => p.Version).IsRowVersion();
         });
 
         builder.Entity<FaqEntry>(e =>
         {
             e.Property(f => f.Question).HasMaxLength(500);
             e.Property(f => f.Answer).HasMaxLength(2000);
+            e.Property(f => f.Version).IsRowVersion();
         });
 
         builder.Entity<Attachment>(e =>

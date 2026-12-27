@@ -1,0 +1,78 @@
+<div class="page">
+  <h1>Catalog</h1>
+  <p>
+    AI replies use only the prices, stock and answers on this page.
+    @if (!isOwner()) { Only the shop owner can change them. }
+  </p>
+  @if (store.failed()) { <p class="problem" role="alert">Couldn't load the catalog. Reload the page to try again.</p> }
+
+  <section aria-labelledby="products-heading">
+    <header>
+      <h2 id="products-heading">Products</h2>
+      @if (isOwner() && editing() !== 'product-new') {
+        <button type="button" id="product-new" (click)="editing.set('product-new')">Add product</button>
+      }
+    </header>
+    @if (editing() === 'product-new') { <pasal-product-editor (closed)="close()" /> }
+    @if (store.products(); as products) {
+      <ul>
+        @for (p of products; track p.id) {
+          <li>
+            @if (editing() === 'product-' + p.id) {
+              <pasal-product-editor [product]="p" (closed)="close()" (deleted)="close('product-new')" />
+            } @else {
+              <div class="row">
+                <div class="text">
+                  <h3>{{ p.name }}</h3>
+                  @if (p.details) { <p>{{ p.details }}</p> }
+                </div>
+                <p class="price">Rs {{ p.priceNpr | number: '1.0-2' }}</p>
+                <p class="stock" [class.out]="p.stock === 0">{{ p.stock === 0 ? 'Out of stock' : (p.stock | number) + ' in stock' }}</p>
+                @if (isOwner()) {
+                  <button type="button" class="plain" [id]="'product-' + p.id" [attr.aria-label]="'Edit ' + p.name"
+                    (click)="editing.set('product-' + p.id)">Edit</button>
+                }
+              </div>
+            }
+          </li>
+        } @empty {
+          <li class="none">No products yet. Until you add some, the AI can't answer questions about prices or stock.</li>
+        }
+      </ul>
+    }
+  </section>
+
+  <section aria-labelledby="faq-heading">
+    <header>
+      <h2 id="faq-heading">Common questions</h2>
+      @if (isOwner() && editing() !== 'faq-new') {
+        <button type="button" id="faq-new" (click)="editing.set('faq-new')">Add question</button>
+      }
+    </header>
+    @if (editing() === 'faq-new') { <pasal-faq-editor (closed)="close()" /> }
+    @if (store.faq(); as faq) {
+      <ul>
+        @for (f of faq; track f.id) {
+          <li>
+            @if (editing() === 'faq-' + f.id) {
+              <pasal-faq-editor [entry]="f" (closed)="close()" (deleted)="close('faq-new')" />
+            } @else {
+              <div class="row">
+                <div class="text">
+                  <h3>{{ f.question }}</h3>
+                  <p>{{ f.answer }}</p>
+                </div>
+                @if (isOwner()) {
+                  <button type="button" class="plain" [id]="'faq-' + f.id" [attr.aria-label]="'Edit: ' + f.question"
+                    (click)="editing.set('faq-' + f.id)">Edit</button>
+                }
+              </div>
+            }
+          </li>
+        } @empty {
+          <li class="none">No questions yet. Add your delivery, payment and exchange rules first.</li>
+        }
+      </ul>
+    }
+  </section>
+</div>

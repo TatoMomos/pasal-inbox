@@ -23,13 +23,19 @@ public static class AgentAccounts
             var agent = await agents.FindByEmailAsync(email);
             if (agent is null)
             {
-                agent = new Agent { UserName = email, Email = email };
+                agent = new Agent { UserName = email, Email = email, IsOwner = account.IsOwner };
                 Require(await agents.CreateAsync(agent, account.Password), email);
             }
             else if (!await agents.CheckPasswordAsync(agent, account.Password))
             {
                 Require(await agents.RemovePasswordAsync(agent), email);
                 Require(await agents.AddPasswordAsync(agent, account.Password), email);
+            }
+
+            if (agent.IsOwner != account.IsOwner)
+            {
+                agent.IsOwner = account.IsOwner;
+                Require(await agents.UpdateAsync(agent), email);
             }
 
             kept.Add(agent.Id);

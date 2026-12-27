@@ -1,9 +1,14 @@
 import { HttpClient, HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
-import { Service, inject, signal } from '@angular/core';
+import { Service, computed, inject, signal } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { catchError, firstValueFrom, throwError } from 'rxjs';
 
 const SESSION_URL = '/api/session';
+
+interface Agent {
+  email: string;
+  isOwner: boolean;
+}
 
 export type SignInResult = 'ok' | 'refused' | 'tooMany' | 'failed';
 
@@ -14,13 +19,18 @@ export class Session {
   private readonly router = inject(Router);
 
   /** Undefined until the API has answered, null when nobody is signed in. */
-  private readonly current = signal<string | null | undefined>(undefined);
-  readonly email = this.current.asReadonly();
+  private readonly current = signal<Agent | null | undefined>(undefined);
+  readonly email = computed(() => {
+    const agent = this.current();
+    return agent ? agent.email : agent;
+  });
+  /** Decides what to show. The API checks it again on every change. */
+  readonly isOwner = computed(() => !!this.current()?.isOwner);
 
   /** Asks the API who is signed in. Changes nothing when the API can't be reached. */
   async load(): Promise<void> {
     try {
-      this.current.set((await firstValueFrom(this.http.get<{ email: string }>(SESSION_URL))).email);
+      this.current.set(await firstValueFrom(this.http.get<Agent>(SESSION_URL)));
     } catch (error) {
       if (statusOf(error) === 401) this.current.set(null);
     }
@@ -34,7 +44,7 @@ export class Session {
 
   async signIn(email: string, password: string): Promise<SignInResult> {
     try {
-      this.current.set((await firstValueFrom(this.http.post<{ email: string }>(SESSION_URL, { email, password }))).email);
+      this.current.set(await firstValueFrom(this.http.post<Agent>(SESSION_URL, { email, password })));
       return 'ok';
     } catch (error) {
       const status = statusOf(error);

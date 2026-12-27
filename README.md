@@ -13,7 +13,8 @@
 
 ## Features
 - [x] Unified inbox with live updates (SignalR)
-- [x] Agent login
+- [x] Agent login, with an owner who can change the catalog
+- [x] Catalog and FAQ screen: the products, prices, stock and answers the AI may use
 - [x] Telegram: receive messages and reply from the inbox
 - [x] WhatsApp · Messenger · Instagram: receive messages and photos, reply from the inbox (tested against Meta's documented formats, not live accounts yet; TikTok planned)
 - [x] AI message sorting and urgency flags (English, Nepali, Romanized Nepali)
@@ -43,6 +44,7 @@ A modular monolith: webhook → signature check → save raw event once → outb
 - Photos are only downloaded from Meta's own servers, and access tokens never appear in URLs or logs
 - Orders carry a version, so two agents can't overwrite each other
 - Images are identified by their content, size-limited, and served so a browser can't run them
+- Changing the catalog throws away unused AI drafts, so an old price isn't suggested from a saved draft
 - One AI call per burst of messages, and a cached prompt, to keep costs down
 - AI test set (`tests/Pasal.AiEval`) that reports accuracy per task
 
@@ -56,7 +58,7 @@ docker compose up -d --build  # SQL Server + API on http://localhost:8080
 cd web && npm install && npx ng serve   # UI on http://localhost:4200 (proxies /api to :8080)
 ```
 
-Sign in with the `LOGIN_EMAIL` and `LOGIN_PASSWORD` from `.env`. To change the password, edit it there and run `docker compose up -d` again. For more people, add `Login__Accounts__1__Email` and `Login__Accounts__1__Password` to the `api` service, and so on; an account you take out is deleted at the next start.
+Sign in with the `LOGIN_EMAIL` and `LOGIN_PASSWORD` from `.env`. To change the password, edit it there and run `docker compose up -d` again. For more people, add `Login__Accounts__1__Email` and `Login__Accounts__1__Password` to the `api` service, and so on. The first account is the owner; others can only read the catalog unless you also set `Login__Accounts__1__IsOwner` to `"true"`; an account you take out is deleted at the next start.
 
 ### Connect a Telegram bot
 
@@ -90,7 +92,7 @@ Good to know:
 
 ### Turn on the AI
 
-AI is off by default: calls are billed, and customer messages and images are sent to the Claude API. To turn it on, set `AI_ENABLED=true` and `ANTHROPIC_API_KEY` in `.env`, then run `docker compose up -d --build` again. Compose fills an empty catalog with a made-up shop, which the replies are based on.
+AI is off by default: calls are billed, and customer messages and images are sent to the Claude API. To turn it on, set `AI_ENABLED=true` and `ANTHROPIC_API_KEY` in `.env`, then run `docker compose up -d --build` again. Replies are based on the Catalog page. On the first start it holds a made-up shop, which you can replace with your own.
 
 To measure the AI on the test set (41 real, billed calls):
 

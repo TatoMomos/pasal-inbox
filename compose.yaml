@@ -28,6 +28,7 @@ services:
       Database__SeedDemoCatalog: "true"
       Login__Accounts__0__Email: ${LOGIN_EMAIL:?set it in .env (see .env.example)}
       Login__Accounts__0__Password: ${LOGIN_PASSWORD:?set it in .env (see .env.example)}
+      Login__Accounts__0__IsOwner: "true"
       Ai__Enabled: ${AI_ENABLED:-false}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ASPNETCORE_HTTP_PORTS: 8080;8081

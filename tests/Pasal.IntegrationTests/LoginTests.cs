@@ -114,7 +114,9 @@ public sealed class LoginTests(PasalApp app)
     public async Task Accounts_follow_the_settings()
     {
         static AgentAccount Account(string email, string password = PasalApp.AgentPassword) => new() { Email = email, Password = password };
-        AgentAccount[] others = [Account(PasalApp.AgentEmail), Account(PasalApp.LockedEmail)];
+        var owner = new AgentAccount { Email = PasalApp.OwnerEmail, Password = PasalApp.AgentPassword, IsOwner = true };
+        AgentAccount[] others = [owner, Account(PasalApp.AgentEmail), Account(PasalApp.LockedEmail)];
+        await app.Services.SyncAgentsAsync([.. others, Account(PasalApp.ChangedEmail)]);
         var agentStamp = await StampAsync(PasalApp.AgentEmail);
         var changedStamp = await StampAsync(PasalApp.ChangedEmail);
 
@@ -130,9 +132,33 @@ public sealed class LoginTests(PasalApp app)
             () => app.Services.SyncAgentsAsync([.. others, Account("new@shop.test", "short")]));
         Assert.Contains("at least 12", weak.Message, StringComparison.Ordinal);
 
-        Assert.Equal(2, await app.Services.SyncAgentsAsync(others));
+        Assert.Equal(3, await app.Services.SyncAgentsAsync(others));
         Assert.Null(await StampAsync(PasalApp.ChangedEmail));
         await AssertSignInAsync(HttpStatusCode.Unauthorized, PasalApp.ChangedEmail, "another long password");
+    }
+
+    [Fact]
+    public async Task The_owner_role_follows_the_settings()
+    {
+        static AgentAccount[] Accounts(bool changedIsOwner) =>
+        [
+            new() { Email = PasalApp.OwnerEmail, Password = PasalApp.AgentPassword, IsOwner = true },
+            new() { Email = PasalApp.AgentEmail, Password = PasalApp.AgentPassword },
+            new() { Email = PasalApp.LockedEmail, Password = PasalApp.AgentPassword, IsOwner = changedIsOwner },
+        ];
+
+        await app.Services.SyncAgentsAsync(Accounts(true));
+        Assert.True(await IsOwnerAsync(PasalApp.LockedEmail));
+
+        await app.Services.SyncAgentsAsync(Accounts(false));
+        Assert.False(await IsOwnerAsync(PasalApp.LockedEmail));
+    }
+
+    private async Task<bool> IsOwnerAsync(string email)
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var signIn = scope.ServiceProvider.GetRequiredService<SignInManager<Agent>>();
+        return (await signIn.CreateUserPrincipalAsync((await signIn.UserManager.FindByEmailAsync(email))!)).IsInRole("Owner");
     }
 
     private async Task<string?> StampAsync(string email)

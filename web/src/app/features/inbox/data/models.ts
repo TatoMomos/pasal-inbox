@@ -106,11 +106,3 @@ export interface Sales {
   orders: Order[];
   payments: Payment[];
 }
-
-export interface Product {
-  id: number;
-  name: string;
-  details: string;
-  priceNpr: number;
-  stock: number;
-}

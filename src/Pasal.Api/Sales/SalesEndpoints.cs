@@ -18,8 +18,6 @@ internal static class SalesEndpoints
 {
     public static void MapSales(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/products", (ISender sender, CancellationToken ct) => sender.Send(new GetProductsQuery(), ct));
-
         app.MapGet("/api/conversations/{id:guid}/sales", (Guid id, ISender sender, CancellationToken ct) =>
             sender.Send(new GetSalesQuery(id), ct));
 

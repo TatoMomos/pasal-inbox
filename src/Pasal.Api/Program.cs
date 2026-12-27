@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Pasal.Ai;
 using Pasal.Api.Accounts;
+using Pasal.Api.Catalog;
 using Pasal.Api.Inbox;
 using Pasal.Api.Sales;
 using Pasal.Api.Webhooks;
@@ -32,14 +33,14 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
     await app.Services.MigrateDatabaseAsync();
 }
 
-if (await app.Services.SyncAgentsAsync(app.Configuration.GetSection("Login:Accounts").Get<AgentAccount[]>() ?? []) == 0)
-{
-    app.Logger.LogNobodyCanSignIn();
-}
-
 if (app.Configuration.GetValue<bool>("Database:SeedDemoCatalog"))
 {
     await app.Services.SeedDemoCatalogAsync();
+}
+
+if (await app.Services.SyncAgentsAsync(app.Configuration.GetSection("Login:Accounts").Get<AgentAccount[]>() ?? []) == 0)
+{
+    app.Logger.LogNobodyCanSignIn();
 }
 
 app.UseWebhooksOnlyPort();
@@ -76,6 +77,7 @@ app.MapGet("/api/info", (IAiAssistant ai) =>
 app.MapSession();
 app.MapInbox();
 app.MapSales();
+app.MapCatalog();
 app.MapWebhooks();
 app.MapHub<InboxHub>("/hubs/inbox", o => o.CloseOnAuthenticationExpiration = true);
 

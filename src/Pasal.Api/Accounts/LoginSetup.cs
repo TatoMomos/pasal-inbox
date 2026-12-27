@@ -1,7 +1,9 @@
+using System.Security.Claims;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Options;
 using Pasal.Infrastructure.Accounts;
 using Pasal.Infrastructure.Persistence;
 
@@ -9,6 +11,7 @@ namespace Pasal.Api.Accounts;
 
 internal static class LoginSetup
 {
+    public const string Owner = "Owner";
     public const string SignInLimit = "sign-in";
     public const int SignInsPerMinute = 10;
     public const int MaxPasswordLength = 200;
@@ -31,6 +34,7 @@ internal static class LoginSetup
                 o.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
             })
             .AddEntityFrameworkStores<PasalDbContext>()
+            .AddClaimsPrincipalFactory<AgentClaims>()
             .AddSignInManager();
 
         services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
@@ -46,12 +50,13 @@ internal static class LoginSetup
             o.Events.OnRedirectToLogin = context => Answer(context.Response, StatusCodes.Status401Unauthorized);
             o.Events.OnRedirectToAccessDenied = context => Answer(context.Response, StatusCodes.Status403Forbidden);
         });
-        // How soon a changed password or a removed account ends open sessions.
+        // How soon a changed password, role or removed account affects open sessions.
         services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.FromMinutes(1));
 
         // Everything needs a login unless it says otherwise, so a new endpoint can't be left open by mistake.
         services.AddAuthorizationBuilder()
-            .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+            .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
+            .AddPolicy(Owner, p => p.RequireRole(Owner));
 
         services.AddRateLimiter(o =>
         {
@@ -66,5 +71,21 @@ internal static class LoginSetup
     {
         response.StatusCode = status;
         return Task.CompletedTask;
+    }
+}
+
+/// <summary>Puts the owner role in the login cookie.</summary>
+internal sealed class AgentClaims(UserManager<Agent> agents, IOptions<IdentityOptions> options)
+    : UserClaimsPrincipalFactory<Agent>(agents, options)
+{
+    protected override async Task<ClaimsIdentity> GenerateClaimsAsync(Agent user)
+    {
+        var identity = await base.GenerateClaimsAsync(user);
+        if (user.IsOwner)
+        {
+            identity.AddClaim(new Claim(identity.RoleClaimType, LoginSetup.Owner));
+        }
+
+        return identity;
     }
 }

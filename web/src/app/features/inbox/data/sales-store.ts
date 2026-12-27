@@ -1,8 +1,10 @@
 import { HttpClient, HttpErrorResponse, httpResource } from '@angular/common/http';
 import { Injectable, computed, inject, linkedSignal } from '@angular/core';
 import { Observable } from 'rxjs';
-import { InboxStore, lastValue, refresher } from './inbox-store';
-import { Order, OrderAction, OrderEdit, Payment, Product, Sales } from './models';
+import { Product } from '../../../core/catalog-models';
+import { lastValue, refresher } from '../../../core/resources';
+import { InboxStore } from './inbox-store';
+import { Order, OrderAction, OrderEdit, Payment, Sales } from './models';
 
 /** Orders and payments of the open conversation. */
 @Injectable()

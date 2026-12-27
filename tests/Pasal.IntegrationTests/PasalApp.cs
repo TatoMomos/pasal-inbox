@@ -26,6 +26,7 @@ public sealed class PasalApp : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public const string WebhookSecret = "test-secret";
 
+    public const string OwnerEmail = "owner@shop.test";
     public const string AgentEmail = "agent@shop.test";
     public const string LockedEmail = "locked@shop.test";
     public const string ChangedEmail = "changed@shop.test";
@@ -37,22 +38,33 @@ public sealed class PasalApp : WebApplicationFactory<Program>, IAsyncLifetime
     public FakeMeta Meta { get; } = new();
     public FakeAssistant Assistant { get; } = new();
 
-    /// <summary>The login cookie shared by all tests, because sign-ins are rate limited.</summary>
+    /// <summary>Login cookies shared by all tests, because sign-ins are rate limited.</summary>
     public string AgentCookie { get; private set; } = "";
+    public string OwnerCookie { get; private set; } = "";
 
     public async Task InitializeAsync()
     {
         await _sql.StartAsync();
-        using var client = CreateClient();
-        using var response = await client.PostAsJsonAsync("/api/session", new { email = AgentEmail, password = AgentPassword });
-        response.EnsureSuccessStatusCode();
-        AgentCookie = response.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
+        AgentCookie = await SignInAsync(AgentEmail);
+        OwnerCookie = await SignInAsync(OwnerEmail);
     }
 
-    public HttpClient CreateAgentClient()
+    private async Task<string> SignInAsync(string email)
+    {
+        using var client = CreateClient();
+        using var response = await client.PostAsJsonAsync("/api/session", new { email, password = AgentPassword });
+        response.EnsureSuccessStatusCode();
+        return response.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
+    }
+
+    public HttpClient CreateAgentClient() => CreateClient(AgentCookie);
+
+    public HttpClient CreateOwnerClient() => CreateClient(OwnerCookie);
+
+    private HttpClient CreateClient(string cookie)
     {
         var client = CreateClient();
-        client.DefaultRequestHeaders.Add("Cookie", AgentCookie);
+        client.DefaultRequestHeaders.Add("Cookie", cookie);
         return client;
     }
 
@@ -70,10 +82,11 @@ public sealed class PasalApp : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Database:MigrateOnStartup", "true");
         builder.UseSetting("Database:SeedDemoCatalog", "true");
         builder.UseSetting("Ai:Enabled", "true");
-        foreach (var (email, i) in new[] { AgentEmail, LockedEmail, ChangedEmail }.Select((email, i) => (email, i)))
+        foreach (var (email, i) in new[] { OwnerEmail, AgentEmail, LockedEmail, ChangedEmail }.Select((email, i) => (email, i)))
         {
             builder.UseSetting($"Login:Accounts:{i}:Email", email);
             builder.UseSetting($"Login:Accounts:{i}:Password", AgentPassword);
+            builder.UseSetting($"Login:Accounts:{i}:IsOwner", (email == OwnerEmail).ToString());
         }
 
         builder.UseSetting("Telegram:Mode", "Webhook");

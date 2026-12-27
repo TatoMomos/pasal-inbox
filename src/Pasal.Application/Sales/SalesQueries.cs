@@ -18,8 +18,6 @@ public sealed record PaymentDto(
 
 public sealed record SalesDto(IReadOnlyList<OrderDto> Orders, IReadOnlyList<PaymentDto> Payments);
 
-public sealed record ProductDto(int Id, string Name, string Details, decimal PriceNpr, int Stock);
-
 /// <summary>A conversation's orders and payment screenshots, newest first.</summary>
 public sealed record GetSalesQuery(Guid ConversationId) : IRequest<SalesDto>;
 
@@ -64,16 +62,6 @@ public sealed class GetSalesHandler(IPasalDb db) : IRequestHandler<GetSalesQuery
             o.CustomerName, o.Phone, o.Address, o.DeliveryFee, o.Total, o.IsCashOnDelivery, o.IsPaid, o.Notes, o.Missing,
             Convert.ToBase64String(o.Version));
     }
-}
-
-public sealed record GetProductsQuery : IRequest<IReadOnlyList<ProductDto>>;
-
-public sealed class GetProductsHandler(IPasalDb db) : IRequestHandler<GetProductsQuery, IReadOnlyList<ProductDto>>
-{
-    public async Task<IReadOnlyList<ProductDto>> Handle(GetProductsQuery request, CancellationToken cancellationToken) =>
-        await db.Products.OrderBy(p => p.Name)
-            .Select(p => new ProductDto(p.Id, p.Name, p.Details, p.PriceNpr, p.Stock))
-            .ToListAsync(cancellationToken);
 }
 
 internal static class PaymentLookups

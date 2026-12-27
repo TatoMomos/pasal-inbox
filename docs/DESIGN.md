@@ -128,6 +128,10 @@ public interface IChannelAdapter
 - **Images:** the webhook only stores the platform's file ID. A worker downloads the image (JPEG, PNG or WebP by content, up to 3.5 MB) into the database, and a second worker has the AI read it when AI is on.
 - **Matching** is plain code, not AI. A screenshot is paired with the order whose total is exactly the amount, otherwise with the newest one awaiting payment. The agent sees every problem: no order, amount missing or different, transaction ID missing or already used, payment not completed, image hard to read.
 - **Accepting a payment** sends back the problems the agent saw. If a new one appeared in the meantime, it's refused.
+- **Catalog:** everyone can read it, only the owner can change it. Changing or deleting a product never alters an existing order, because orders keep their own copy of the name and price; a draft picks up the new price when it's next saved.
+  - Any change deletes the AI drafts nobody has used, so the next one uses the new data. A draft that's already on someone's screen stays there until they reopen the conversation.
+  - The whole catalog goes into every AI reply and order reading, so it's limited to 200 products and 50 questions. A bigger shop would need a search step that picks the relevant products first.
+  - The made-up shop is only added to a new database, so it doesn't come back when the owner empties the catalog.
 - **Not done yet:** stock is checked but not reduced, one payment covers one whole order (no part payments), and images are kept until deleted by hand. There is no page listing orders across conversations.
 
 ### 4.4 Data model (core)
@@ -176,9 +180,10 @@ Handled through prompt instructions plus examples in the test set. There's no se
 - **Agent login:** ASP.NET Core Identity with a cookie (HttpOnly, SameSite=Strict, 7 days, renewed while in use). SameSite=Strict is also the CSRF protection.
   - Every endpoint needs a login by default. The exceptions are the health check, the webhooks, and signing in and out; a test holds the list.
   - Accounts come from the settings (`Login:Accounts`), because v1 has no sign-up. Changing a password or removing an account there takes effect at the next start. That person's open sessions are then refused within a minute; an idle page keeps showing what it had already loaded until its next request.
+  - **Roles:** the owner can change the catalog; everything else is the same for every agent. The role also comes from the settings and is checked by the API.
   - Guessing is slowed twice: 10 sign-ins a minute per address, and a 5-minute pause after 5 wrong passwords. The pause means someone who knows an agent's email can keep them from signing in; sessions that are already open aren't affected.
   - The keys that sign the cookies are in the database, so a redeploy doesn't sign everyone out. Anyone who can read the database could forge a login.
-  - **Not done yet:** everyone has the same rights (owner and agent roles come with the first owner-only screen, the catalog), and who sent a reply or accepted a payment isn't recorded.
+  - **Not done yet:** who sent a reply, accepted a payment or changed the catalog isn't recorded.
   - **Before going public (M5):** HTTPS, and forwarded headers from the host's proxy, or the per-address limit counts all visitors as one.
 - Rate limiting on webhook and simulator endpoints.
 
@@ -202,6 +207,7 @@ Docker Compose for local use. Hosting options to compare on cost: Azure App Serv
 | M3 | Orders + payment screenshots | Draft order from a conversation; screenshot extraction and matching | Code done 27 Dec; not run against the real API or real screenshots yet |
 | M4 | WhatsApp + Messenger + Instagram | All three working in development mode; contract tests | Code and contract tests done 27 Dec; not tried with a Meta app yet |
 | M4.5 | Agent login | Nothing in the inbox works without signing in | Done 27 Dec |
+| M4.6 | Catalog and FAQ screen | The owner manages what the AI's answers are based on | Done 27 Dec |
 | M5 | Demo + deploy | Simulator, demo budget, public URL, README GIF, architecture diagram | 15 Jan |
 | M6 | Inbox MCP server | `Pasal.Mcp` project (official C# MCP SDK) exposing the tools in § 12 over stdio (Claude Code/Desktop) and HTTP; read-only tools plus one tool that creates a draft for review | late Jan |
 
@@ -210,7 +216,7 @@ Docker Compose for local use. Hosting options to compare on cost: Azure App Serv
 2. Hosting: Azure vs a VPS (cost check in M5).
 3. SQL Server vs PostgreSQL in production (SQL Server matches more job listings; PostgreSQL is cheaper to host).
 4. ~~Agent login~~ **Done 27 Dec 2026** (§ 7).
-5. The catalog and FAQ screen (§ 6) has no milestone yet. Until then the catalog is the seeded demo shop.
+5. ~~Catalog and FAQ screen~~ **Done 27 Dec 2026** (§ 4.3).
 6. An orders page across conversations, and reducing stock when an order is confirmed, have no milestone yet.
 7. How long to keep customers' payment screenshots. Decide before any real shop uses it.
 8. Final name: check for clashes with existing products before publishing.

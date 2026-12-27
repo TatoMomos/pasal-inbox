@@ -4,6 +4,7 @@
   @if (session.email(); as email) {
     <nav aria-label="Main">
       <a routerLink="/inbox" routerLinkActive="active" ariaCurrentWhenActive="page">Inbox</a>
+      <a routerLink="/catalog" routerLinkActive="active" ariaCurrentWhenActive="page">Catalog</a>
     </nav>
     <div class="account">
       <span class="email">{{ email }}</span>

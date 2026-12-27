@@ -1,6 +1,7 @@
-import { HttpClient, HttpResourceRef, httpResource } from '@angular/common/http';
+import { HttpClient, httpResource } from '@angular/common/http';
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Observable, Subscription } from 'rxjs';
+import { lastValue, refresher } from '../../../core/resources';
 import { InboxLive } from './inbox-live';
 import { Conversation, Message, Suggestion, SuggestionState } from './models';
 
@@ -117,22 +118,4 @@ export class InboxStore {
       .post(`/api/conversations/${this.selectedId()}/suggestion/${suggestion.id}/discard`, null)
       .subscribe({ error: () => undefined });
   }
-}
-
-export function lastValue<T>(resource: HttpResourceRef<T | undefined>) {
-  return computed(() => (resource.hasValue() ? resource.value() : undefined));
-}
-
-/** `reload()` does nothing while a request is running, so remember to reload once it finishes. */
-export function refresher(resource: HttpResourceRef<unknown>): () => void {
-  const requested = signal(false);
-  effect(() => {
-    if (requested() && !resource.isLoading()) {
-      untracked(() => {
-        requested.set(false);
-        resource.reload();
-      });
-    }
-  });
-  return () => requested.set(true);
 }

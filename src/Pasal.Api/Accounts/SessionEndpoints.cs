@@ -6,7 +6,7 @@ namespace Pasal.Api.Accounts;
 
 internal sealed record SignInRequest(string? Email, string? Password);
 
-internal sealed record SessionDto(string Email);
+internal sealed record SessionDto(string Email, bool IsOwner);
 
 internal static class SessionEndpoints
 {
@@ -14,7 +14,7 @@ internal static class SessionEndpoints
 
     public static void MapSession(this IEndpointRouteBuilder app)
     {
-        app.MapGet(Route, (ClaimsPrincipal agent) => new SessionDto(agent.FindFirstValue(ClaimTypes.Email) ?? "")).WithName("GetSession");
+        app.MapGet(Route, (ClaimsPrincipal agent) => new SessionDto(agent.FindFirstValue(ClaimTypes.Email) ?? "", agent.IsInRole(LoginSetup.Owner))).WithName("GetSession");
         app.MapPost(Route, SignInAsync).AllowAnonymous().RequireRateLimiting(LoginSetup.SignInLimit).WithName("SignIn");
         app.MapDelete(Route, async (SignInManager<Agent> signIn) =>
         {
@@ -42,7 +42,7 @@ internal static class SessionEndpoints
         }
 
         var result = await signIn.PasswordSignInAsync(agent, password, isPersistent: true, lockoutOnFailure: true);
-        return result.Succeeded ? Results.Ok(new SessionDto(agent.Email!)) : Refuse();
+        return result.Succeeded ? Results.Ok(new SessionDto(agent.Email!, agent.IsOwner)) : Refuse();
     }
 
     private static IResult Refuse() => Results.Problem("Wrong email or password.", statusCode: StatusCodes.Status401Unauthorized);

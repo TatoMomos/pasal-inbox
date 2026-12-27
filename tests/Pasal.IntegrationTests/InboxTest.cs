@@ -21,9 +21,11 @@ public abstract class InboxTest(PasalApp app) : IDisposable
 
     public void Dispose()
     {
-        _client.Dispose();
+        Dispose(true);
         GC.SuppressFinalize(this);
     }
+
+    protected virtual void Dispose(bool disposing) => _client.Dispose();
 
     protected static long NextId() => Interlocked.Increment(ref _nextId);
 
