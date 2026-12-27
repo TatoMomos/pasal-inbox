@@ -1,8 +1,8 @@
 import { HttpClient, HttpResourceRef, httpResource } from '@angular/common/http';
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, Subscription } from 'rxjs';
 import { InboxLive } from './inbox-live';
-import { Conversation, Message } from './models';
+import { Conversation, Message, Suggestion, SuggestionState } from './models';
 
 /** Inbox data for one open inbox page. Provided by the page, so it disconnects when the page closes. */
 @Injectable()
@@ -19,11 +19,30 @@ export class InboxStore {
     return id ? `/api/conversations/${id}/messages` : undefined;
   });
 
+  private readonly info = httpResource<{ aiEnabled: boolean }>(() => '/api/info');
+  readonly aiEnabled = computed(() => this.info.hasValue() && this.info.value().aiEnabled);
+
   readonly conversations = lastValue(this.conversationsResource);
   readonly messages = lastValue(this.messagesResource);
   readonly conversationsFailed = computed(() => !!this.conversationsResource.error());
   readonly messagesFailed = computed(() => !!this.messagesResource.error());
   readonly selected = computed(() => this.conversations()?.find((c) => c.id === this.selectedId()));
+
+  /** The customer message waiting for an answer, if the last word is theirs. */
+  private readonly unanswered = computed(() => {
+    const last = this.messages()?.at(-1);
+    return last?.direction === 'Inbound' ? last.id : undefined;
+  });
+  private readonly suggestionResult = signal<{ messageId: string; state: SuggestionState } | undefined>(undefined);
+  private suggestionRequest?: Subscription;
+
+  /** Undefined when AI is off or there is nothing to answer. */
+  readonly suggestion = computed<SuggestionState | undefined>(() => {
+    const messageId = this.unanswered();
+    if (!messageId || !this.aiEnabled()) return undefined;
+    const result = this.suggestionResult();
+    return result?.messageId === messageId ? result.state : { kind: 'loading' };
+  });
 
   private readonly refreshConversations = refresher(this.conversationsResource);
   private readonly refreshMessages = refresher(this.messagesResource);
@@ -39,7 +58,15 @@ export class InboxStore {
         this.refreshMessages();
       },
     });
-    inject(DestroyRef).onDestroy(disconnect);
+    inject(DestroyRef).onDestroy(() => {
+      disconnect();
+      this.suggestionRequest?.unsubscribe();
+    });
+
+    // Draft a reply for the open conversation. The server returns the same draft if there already is one.
+    effect(() => {
+      if (this.aiEnabled() && this.unanswered()) untracked(() => this.suggest(false));
+    });
 
     // Looking at a conversation marks it as read.
     effect(() => {
@@ -51,8 +78,34 @@ export class InboxStore {
   }
 
   /** Reusing `messageId` when retrying makes sure the customer gets the reply once. */
-  reply(conversationId: string, messageId: string, text: string): Observable<Message> {
-    return this.http.post<Message>(`/api/conversations/${conversationId}/messages`, { id: messageId, text });
+  reply(conversationId: string, messageId: string, text: string, suggestionId?: string): Observable<Message> {
+    return this.http.post<Message>(`/api/conversations/${conversationId}/messages`, { id: messageId, text, suggestionId });
+  }
+
+  suggest(again: boolean): void {
+    const messageId = this.unanswered();
+    if (!messageId) return;
+    const set = (state: SuggestionState) => this.suggestionResult.set({ messageId, state });
+
+    this.suggestionRequest?.unsubscribe();
+    set({ kind: 'loading' });
+    this.suggestionRequest = this.http
+      .post<Suggestion | null>(`/api/conversations/${this.selectedId()}/suggestion`, { again })
+      .subscribe({
+        next: (s) => {
+          // A newer message can arrive while the AI is working; its own request follows.
+          if (s && s.answersMessageId !== messageId) return;
+          set(s?.status === 'Proposed' ? { kind: 'ready', suggestion: s } : { kind: 'none' });
+        },
+        error: () => set({ kind: 'failed' }),
+      });
+  }
+
+  discard(suggestion: Suggestion): void {
+    this.suggestionResult.set({ messageId: suggestion.answersMessageId, state: { kind: 'none' } });
+    this.http
+      .post(`/api/conversations/${this.selectedId()}/suggestion/${suggestion.id}/discard`, null)
+      .subscribe({ error: () => undefined });
   }
 }
 

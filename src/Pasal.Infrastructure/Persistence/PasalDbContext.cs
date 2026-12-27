@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
 using Pasal.Application;
+using Pasal.Domain.Catalog;
 using Pasal.Domain.Messaging;
 
 namespace Pasal.Infrastructure.Persistence;
@@ -10,6 +11,9 @@ public sealed class PasalDbContext(DbContextOptions<PasalDbContext> options) : D
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<WebhookEvent> WebhookEvents => Set<WebhookEvent>();
+    public DbSet<AiSuggestion> Suggestions => Set<AiSuggestion>();
+    public DbSet<Product> Products => Set<Product>();
+    public DbSet<FaqEntry> FaqEntries => Set<FaqEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -35,6 +39,7 @@ public sealed class PasalDbContext(DbContextOptions<PasalDbContext> options) : D
             e.HasIndex(m => new { m.Channel, m.PlatformMessageId }).IsUnique();
             e.HasIndex(m => new { m.ConversationId, m.Sequence });
             e.HasIndex(m => new { m.Status, m.NextAttemptAt });
+            e.HasIndex(m => new { m.SortState, m.NextSortAt });
         });
 
         modelBuilder.Entity<WebhookEvent>(e =>
@@ -43,6 +48,27 @@ public sealed class PasalDbContext(DbContextOptions<PasalDbContext> options) : D
             e.Property(w => w.Error).HasMaxLength(200);
             e.HasIndex(w => new { w.Channel, w.EventKey }).IsUnique();
             e.HasIndex(w => new { w.Status, w.NextAttemptAt });
+        });
+
+        modelBuilder.Entity<AiSuggestion>(e =>
+        {
+            e.Property(s => s.Id).ValueGeneratedNever();
+            e.PrimitiveCollection(s => s.Sources);
+            e.HasOne<Conversation>().WithMany().HasForeignKey(s => s.ConversationId);
+            e.HasIndex(s => s.AnswersMessageId);
+        });
+
+        modelBuilder.Entity<Product>(e =>
+        {
+            e.Property(p => p.Name).HasMaxLength(200);
+            e.Property(p => p.Details).HasMaxLength(2000);
+            e.Property(p => p.PriceNpr).HasPrecision(12, 2);
+        });
+
+        modelBuilder.Entity<FaqEntry>(e =>
+        {
+            e.Property(f => f.Question).HasMaxLength(500);
+            e.Property(f => f.Answer).HasMaxLength(2000);
         });
     }
 }

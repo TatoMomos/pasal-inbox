@@ -15,6 +15,13 @@ public sealed class Conversation
     public DateTimeOffset LastMessageAt { get; private set; }
     public int UnreadCount { get; private set; }
 
+    /// <summary>From the latest sorted customer message.</summary>
+    public MessageCategory? Category { get; private set; }
+    public LabelConfidence? CategoryConfidence { get; private set; }
+
+    /// <summary>The customer is waiting for an urgent answer.</summary>
+    public bool IsUrgent { get; private set; }
+
     /// <summary>Concurrency token, so simultaneous updates can't silently overwrite each other.</summary>
     public byte[] Version { get; private set; } = [];
 
@@ -52,8 +59,16 @@ public sealed class Conversation
     {
         var message = Message.Outbound(this, messageId, text, now);
         UnreadCount = 0;
+        IsUrgent = false;
         Touch(message.Text, now);
         return message;
+    }
+
+    public void Label(MessageLabel label, bool alreadyAnswered)
+    {
+        Category = label.Category;
+        CategoryConfidence = label.Confidence;
+        IsUrgent = label.IsUrgent && !alreadyAnswered;
     }
 
     public void MarkRead() => UnreadCount = 0;

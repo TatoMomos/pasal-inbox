@@ -18,6 +18,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Pasal.Domain\Pasal.Domain.csproj" />
     <ProjectReference Include="..\..\src\Pasal.Application\Pasal.Application.csproj" />
+    <ProjectReference Include="..\..\src\Pasal.Ai\Pasal.Ai.csproj" />
     <ProjectReference Include="..\..\src\Pasal.Channels\Pasal.Channels.csproj" />
   </ItemGroup>
 

@@ -5,7 +5,8 @@ using Pasal.Domain.Messaging;
 namespace Pasal.Application.Inbox;
 
 public sealed record ConversationDto(
-    Guid Id, ChannelKind Channel, string CustomerName, string LastMessagePreview, DateTimeOffset LastMessageAt, int UnreadCount);
+    Guid Id, ChannelKind Channel, string CustomerName, string LastMessagePreview, DateTimeOffset LastMessageAt, int UnreadCount,
+    MessageCategory? Category, LabelConfidence? CategoryConfidence, bool IsUrgent);
 
 public sealed record MessageDto(
     Guid Id, MessageDirection Direction, string Text, DateTimeOffset SentAt, MessageStatus Status, string? Error)
@@ -24,7 +25,8 @@ public sealed class GetConversationsHandler(IPasalDb db)
         await db.Conversations
             .OrderByDescending(c => c.LastMessageAt)
             .Take(Limit)
-            .Select(c => new ConversationDto(c.Id, c.Channel, c.CustomerName, c.LastMessagePreview, c.LastMessageAt, c.UnreadCount))
+            .Select(c => new ConversationDto(c.Id, c.Channel, c.CustomerName, c.LastMessagePreview, c.LastMessageAt, c.UnreadCount,
+                c.Category, c.CategoryConfidence, c.IsUrgent))
             .ToListAsync(cancellationToken);
 }
 

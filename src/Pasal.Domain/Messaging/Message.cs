@@ -41,6 +41,15 @@ public sealed class Message
     public DateTimeOffset? NextAttemptAt { get; private set; }
     public string? Error { get; private set; }
 
+    public const int MaxSortAttempts = 3;
+    public SortState SortState { get; private set; }
+    public int SortAttempts { get; private set; }
+    public DateTimeOffset? NextSortAt { get; private set; }
+    public MessageCategory? Category { get; private set; }
+    public CustomerLanguage? Language { get; private set; }
+    public LabelConfidence? Confidence { get; private set; }
+    public bool IsUrgent { get; private set; }
+
     private Message() { }
 
     internal static Message Inbound(Conversation conversation, ExternalMessageKey key, string text, DateTimeOffset sentAt) => new()
@@ -53,6 +62,8 @@ public sealed class Message
         PlatformMessageId = key.PlatformMessageId,
         SentAt = sentAt,
         Status = MessageStatus.Received,
+        SortState = SortState.Pending,
+        NextSortAt = sentAt,
     };
 
     internal static Message Outbound(Conversation conversation, Guid id, string text, DateTimeOffset now)
@@ -108,6 +119,30 @@ public sealed class Message
         var retry = canRetry && Attempts < MaxAttempts;
         Status = retry ? MessageStatus.Queued : MessageStatus.Failed;
         NextAttemptAt = retry ? now + (retryAfter ?? Backoff.For(Attempts)) : null;
+    }
+
+    public void Label(MessageLabel label)
+    {
+        SortState = SortState.Done;
+        NextSortAt = null;
+        Category = label.Category;
+        Language = label.Language;
+        Confidence = label.Confidence;
+        IsUrgent = label.IsUrgent;
+    }
+
+    public void SkipSorting()
+    {
+        SortState = SortState.Skipped;
+        NextSortAt = null;
+    }
+
+    public void MarkSortFailed(bool canRetry, DateTimeOffset now)
+    {
+        SortAttempts++;
+        var retry = canRetry && SortAttempts < MaxSortAttempts;
+        SortState = retry ? SortState.Pending : SortState.Failed;
+        NextSortAt = retry ? now + Backoff.For(SortAttempts + 2) : null;
     }
 
     private void Require(MessageStatus expected)

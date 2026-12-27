@@ -4,7 +4,9 @@ using Pasal.Domain.Messaging;
 
 namespace Pasal.Api.Inbox;
 
-internal sealed record SendReplyRequest(Guid Id, string? Text);
+internal sealed record SendReplyRequest(Guid Id, string? Text, Guid? SuggestionId = null);
+
+internal sealed record SuggestRequest(bool Again = false);
 
 internal static class InboxEndpoints
 {
@@ -36,10 +38,29 @@ internal static class InboxEndpoints
                 return Results.ValidationProblem(errors);
             }
 
-            return await sender.Send(new SendReplyCommand(id, request.Id, text), ct) is { } message
-                ? Results.Accepted(value: message)
-                : Results.NotFound();
+            var result = await sender.Send(new SendReplyCommand(id, request.Id, text, request.SuggestionId), ct);
+            return result switch
+            {
+                { Message: { } message } => Results.Accepted(value: message),
+                { SuggestionAlreadySent: true } => Results.Problem("This suggestion was already sent.", statusCode: StatusCodes.Status409Conflict),
+                _ => Results.NotFound(),
+            };
         });
+
+        group.MapPost("/{id:guid}/suggestion", async (Guid id, SuggestRequest request, ISender sender, CancellationToken ct) =>
+        {
+            var result = await sender.Send(new SuggestReplyCommand(id, request.Again), ct);
+            return result.Outcome switch
+            {
+                SuggestOutcome.Ready => Results.Ok(result.Suggestion),
+                SuggestOutcome.NothingToAnswer => Results.NoContent(),
+                SuggestOutcome.NotFound => Results.NotFound(),
+                _ => Results.Problem("The AI couldn't suggest a reply.", statusCode: StatusCodes.Status503ServiceUnavailable),
+            };
+        });
+
+        group.MapPost("/{id:guid}/suggestion/{suggestionId:guid}/discard", async (Guid id, Guid suggestionId, ISender sender, CancellationToken ct) =>
+            await sender.Send(new DiscardSuggestionCommand(id, suggestionId), ct) ? Results.NoContent() : Results.NotFound());
 
         group.MapPost("/{id:guid}/read", async (Guid id, ISender sender, CancellationToken ct) =>
             await sender.Send(new MarkReadCommand(id), ct) ? Results.NoContent() : Results.NotFound());

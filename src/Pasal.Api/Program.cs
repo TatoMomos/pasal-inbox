@@ -1,6 +1,8 @@
 using System.Text.Json.Serialization;
+using Pasal.Ai;
 using Pasal.Api.Inbox;
 using Pasal.Api.Webhooks;
+using Pasal.Application.Ai;
 using Pasal.Application.Inbox;
 using Pasal.Channels;
 using Pasal.Infrastructure;
@@ -14,8 +16,10 @@ builder.Services.AddSignalR();
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddSingleton<IInboxNotifier, SignalRInboxNotifier>();
 builder.Services.AddChannels(builder.Configuration);
+builder.Services.AddAi(builder.Configuration);
 builder.Services.AddInfrastructure(builder.Configuration.GetConnectionString("Pasal")
-    ?? throw new InvalidOperationException("Set ConnectionStrings:Pasal (see README, Running locally)."));
+    ?? throw new InvalidOperationException("Set ConnectionStrings:Pasal (see README, Running locally)."),
+    sortMessages: builder.Configuration.GetValue<bool>("Ai:Enabled"));
 
 var app = builder.Build();
 
@@ -24,7 +28,25 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
     await app.Services.MigrateDatabaseAsync();
 }
 
+if (app.Configuration.GetValue<bool>("Database:SeedDemoCatalog"))
+{
+    await app.Services.SeedDemoCatalogAsync();
+}
+
 app.UseExceptionHandler();
+app.Use(async (context, next) =>
+{
+    try
+    {
+        await next(context);
+    }
+    catch (Exception ex) when (context.RequestAborted.IsCancellationRequested)
+    {
+        // The browser went away. SQL Server reports that as an error, which would otherwise be logged as a crash.
+        app.Logger.LogRequestAborted(ex);
+        context.Response.StatusCode = StatusCodes.Status499ClientClosedRequest;
+    }
+});
 app.UseStatusCodePages();
 
 if (app.Environment.IsDevelopment())
@@ -34,7 +56,8 @@ if (app.Environment.IsDevelopment())
 
 app.MapHealthChecks("/health");
 
-app.MapGet("/api/info", () => new ApiInfo("Pasal Inbox", typeof(Program).Assembly.GetName().Version?.ToString() ?? "0.0.0"))
+app.MapGet("/api/info", (IAiAssistant ai) =>
+        new ApiInfo("Pasal Inbox", typeof(Program).Assembly.GetName().Version?.ToString() ?? "0.0.0", ai.IsEnabled))
     .WithName("GetApiInfo");
 
 app.MapInbox();
@@ -43,7 +66,13 @@ app.MapHub<InboxHub>("/hubs/inbox");
 
 await app.RunAsync();
 
-internal sealed record ApiInfo(string Name, string Version);
+internal sealed record ApiInfo(string Name, string Version, bool AiEnabled);
+
+internal static partial class Log
+{
+    [LoggerMessage(Level = LogLevel.Debug, Message = "The client closed the request")]
+    public static partial void LogRequestAborted(this ILogger logger, Exception exception);
+}
 
 /// <summary>Exposed for WebApplicationFactory in integration tests.</summary>
 public partial class Program;

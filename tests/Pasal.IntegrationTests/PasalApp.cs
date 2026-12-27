@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Pasal.Application.Ai;
 using Pasal.Channels.Telegram;
 using Testcontainers.MsSql;
 
@@ -18,7 +19,7 @@ public sealed class PasalAppGroup : ICollectionFixture<PasalApp>
     public const string Name = "Pasal app";
 }
 
-/// <summary>The real API and workers on a real SQL Server. Only Telegram itself is faked.</summary>
+/// <summary>The real API and workers on a real SQL Server. Only Telegram and Claude are faked.</summary>
 public sealed class PasalApp : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public const string WebhookSecret = "test-secret";
@@ -26,6 +27,7 @@ public sealed class PasalApp : WebApplicationFactory<Program>, IAsyncLifetime
     private readonly MsSqlContainer _sql = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest").Build();
 
     public FakeTelegram Telegram { get; } = new();
+    public FakeAssistant Assistant { get; } = new();
 
     public async Task InitializeAsync() => await _sql.StartAsync();
 
@@ -40,13 +42,18 @@ public sealed class PasalApp : WebApplicationFactory<Program>, IAsyncLifetime
     {
         builder.UseSetting("ConnectionStrings:Pasal", _sql.GetConnectionString());
         builder.UseSetting("Database:MigrateOnStartup", "true");
+        builder.UseSetting("Database:SeedDemoCatalog", "true");
+        builder.UseSetting("Ai:Enabled", "true");
         builder.UseSetting("Telegram:Mode", "Webhook");
         builder.UseSetting("Telegram:BotToken", "test-token");
         builder.UseSetting("Telegram:WebhookSecret", WebhookSecret);
         builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<IAiAssistant>(Assistant);
             services.AddHttpClient<TelegramClient>()
                 .ConfigurePrimaryHttpMessageHandler(() => Telegram)
-                .SetHandlerLifetime(Timeout.InfiniteTimeSpan));
+                .SetHandlerLifetime(Timeout.InfiniteTimeSpan);
+        });
     }
 }
 

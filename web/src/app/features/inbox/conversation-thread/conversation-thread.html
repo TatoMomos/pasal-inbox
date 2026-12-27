@@ -18,12 +18,23 @@
   }
 </div>
 
+@if (store.suggestion(); as state) {
+  <pasal-suggestion-panel [state]="state" [replacesDraft]="hasDraft()" [busy]="send().sending"
+    (use)="use($event)" (discard)="store.discard($event)" (suggest)="store.suggest(true)" />
+}
+
 <form (submit)="submit($event)">
   <label class="visually-hidden" for="reply">Reply to {{ customerName() }}</label>
-  <textarea id="reply" rows="2" placeholder="Write a reply" [formField]="replyForm.text"
+  <textarea #replyBox id="reply" rows="2" placeholder="Write a reply" [formField]="replyForm.text"
     (keydown.enter)="submitOnEnter($event)"></textarea>
   <button type="submit" [disabled]="!canSend()">Send</button>
 </form>
 @if (send().failed) {
-  <p class="failed" role="alert">Couldn't send the reply. Your text is still here, so you can try again.</p>
+  <p class="failed" role="alert">
+    @if (send().alreadySent) {
+      Someone already sent this suggestion. Check the conversation before sending another reply.
+    } @else {
+      Couldn't send the reply. Your text is still here, so you can try again.
+    }
+  </p>
 }

@@ -1,7 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Conversation } from '../data/models';
+import { Conversation, MessageCategory } from '../data/models';
 
 @Component({
   selector: 'pasal-conversation-list',
@@ -26,7 +26,15 @@ import { Conversation } from '../data/models';
                 <span class="badge">{{ c.unreadCount }}<span class="visually-hidden"> unread</span></span>
               }
             </span>
-            <span class="channel">{{ c.channel }}</span>
+            <span class="labels">
+              <span class="channel">{{ c.channel }}</span>
+              @if (c.category) {
+                <span class="label">{{ labels[c.category] }}{{ c.categoryConfidence === 'Low' ? '?' : '' }}</span>
+              }
+              @if (c.isUrgent) {
+                <span class="label urgent">Urgent</span>
+              }
+            </span>
           </a>
         </li>
       }
@@ -34,6 +42,15 @@ import { Conversation } from '../data/models';
   `,
 })
 export class ConversationList {
+  protected readonly labels: Record<MessageCategory, string> = {
+    Order: 'Order',
+    PriceQuestion: 'Price or product',
+    DeliveryQuestion: 'Delivery',
+    Complaint: 'Complaint',
+    Spam: 'Spam',
+    Other: 'Other',
+  };
+
   readonly conversations = input.required<Conversation[]>();
   readonly selectedId = input<string>();
 }

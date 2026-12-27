@@ -7,34 +7,46 @@ namespace Pasal.Application.Inbox;
 /// <summary>
 /// Queues a reply. The client picks the message id, so repeating a request (double click,
 /// network retry) returns the first message instead of sending a second one.
-/// Returns null when the conversation doesn't exist.
 /// </summary>
-public sealed record SendReplyCommand(Guid ConversationId, Guid MessageId, string Text) : IRequest<MessageDto?>;
+public sealed record SendReplyCommand(Guid ConversationId, Guid MessageId, string Text, Guid? SuggestionId = null) : IRequest<SendReplyResult>;
+
+/// <summary>Message is null when the conversation doesn't exist or the suggestion was already sent.</summary>
+public sealed record SendReplyResult(MessageDto? Message, bool SuggestionAlreadySent = false);
 
 public sealed class SendReplyHandler(IPasalDb db, IInboxNotifier notifier, IWorkSignal signal, TimeProvider clock)
-    : IRequestHandler<SendReplyCommand, MessageDto?>
+    : IRequestHandler<SendReplyCommand, SendReplyResult>
 {
-    public async Task<MessageDto?> Handle(SendReplyCommand request, CancellationToken cancellationToken)
+    public async Task<SendReplyResult> Handle(SendReplyCommand request, CancellationToken cancellationToken)
     {
         Message? reply = null;
+        var alreadySent = false;
         var found = await db.UpdateConversationAsync(request.ConversationId, async conversation =>
         {
             reply = await db.Messages.FirstOrDefaultAsync(
                 m => m.Id == request.MessageId && m.ConversationId == request.ConversationId, cancellationToken);
             if (reply is null)
             {
+                var suggestion = request.SuggestionId is null ? null : await db.Suggestions.FirstOrDefaultAsync(
+                    s => s.Id == request.SuggestionId && s.ConversationId == request.ConversationId, cancellationToken);
+                alreadySent = suggestion?.Status == SuggestionStatus.Sent;
+                if (alreadySent)
+                {
+                    return;
+                }
+
                 reply = conversation.Reply(request.MessageId, request.Text, clock.GetUtcNow());
                 db.Messages.Add(reply);
+                suggestion?.MarkSent(reply);
             }
         }, cancellationToken);
         if (!found || reply is null)
         {
-            return null;
+            return new SendReplyResult(null, alreadySent);
         }
 
         signal.OutboundReady();
         await notifier.ConversationChangedAsync(request.ConversationId, cancellationToken);
-        return MessageDto.From(reply);
+        return new SendReplyResult(MessageDto.From(reply));
     }
 }
 

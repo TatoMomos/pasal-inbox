@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pasal.Application;
+using Pasal.Application.Catalog;
 using Pasal.Application.Inbox;
 using Pasal.Infrastructure.Persistence;
 using Pasal.Infrastructure.Workers;
@@ -9,7 +10,7 @@ namespace Pasal.Infrastructure;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddInfrastructure(this IServiceCollection services, string connectionString)
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, string connectionString, bool sortMessages)
     {
         services.AddDbContext<PasalDbContext>(o => o.UseSqlServer(connectionString));
         services.AddScoped<IPasalDb>(sp => sp.GetRequiredService<PasalDbContext>());
@@ -19,6 +20,11 @@ public static class DependencyInjection
         services.AddSingleton<IWorkSignal>(sp => sp.GetRequiredService<WorkSignal>());
         services.AddHostedService<InboundWorker>();
         services.AddHostedService<OutboundWorker>();
+        if (sortMessages)
+        {
+            services.AddHostedService<SortingWorker>();
+        }
+
         return services;
     }
 
@@ -26,5 +32,18 @@ public static class DependencyInjection
     {
         await using var scope = services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<PasalDbContext>().Database.MigrateAsync();
+    }
+
+    /// <summary>Fills an empty catalog with a made-up shop, for local use and the demo.</summary>
+    public static async Task SeedDemoCatalogAsync(this IServiceProvider services)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PasalDbContext>();
+        if (!await db.Products.AnyAsync() && !await db.FaqEntries.AnyAsync())
+        {
+            db.Products.AddRange(DemoCatalog.Products());
+            db.FaqEntries.AddRange(DemoCatalog.Faq());
+            await db.SaveChangesAsync();
+        }
     }
 }

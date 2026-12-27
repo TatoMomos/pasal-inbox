@@ -110,7 +110,7 @@ public interface IChannelAdapter
 - **Concurrency:** a version column on Conversation and Order, so two agents can't approve the same reply twice.
 
 ### 4.3 Data model (core)
-`Shop`, `Agent`, `Channel` (credentials stored by reference, never in the database as plain text), `Customer` (one per channel identity, with optional merging), `Conversation`, `Message` (direction, text, attachments, platform ID, AI labels), `AiSuggestion` (status: proposed → edited → sent / discarded), `Product`, `FaqEntry`, `Order` + `OrderLine`, `PaymentProof` (extracted fields + confidence + status), `AuditEvent`.
+`Shop`, `Agent`, `Channel` (credentials stored by reference, never in the database as plain text), `Customer` (one per channel identity, with optional merging), `Conversation`, `Message` (direction, text, attachments, platform ID, AI labels), `AiSuggestion` (status: proposed → sent / discarded, plus whether the agent edited it), `Product`, `FaqEntry`, `Order` + `OrderLine`, `PaymentProof` (extracted fields + confidence + status), `AuditEvent`.
 
 ## 5. AI design
 
@@ -129,16 +129,18 @@ public interface IChannelAdapter
 - **Payments are never marked "paid" automatically.** The extracted amount is checked against the order total, and anything that doesn't match is highlighted for the agent.
 - Customer personal details are removed from logs. The demo uses only made-up data.
 
+- **Drafts are checked in code, not only by the model:** a source ID that doesn't exist, or a number of 3+ digits that isn't in the catalog, FAQ or conversation, marks the draft "check before sending".
+
 ### 5.2 Cost control
 - Prompt caching for the catalog and FAQ prefix.
-- Sorting runs only on new customer messages. Suggestions are generated only when an agent opens a conversation, or on request.
+- Sorting runs only on new customer messages, and a burst of messages in one conversation is sorted once. Suggestions are generated only when an agent opens a conversation, or on request.
 - A per-day and per-IP budget in the demo; when it's used up, the demo falls back to saved responses.
 
 ### 5.3 Romanized Nepali
 Handled through prompt instructions plus examples in the test set. There's no separate translation step: the model reads the mixed language directly. The reply is written in the language the customer used.
 
 ### 5.4 Test set
-`tests/AiEval`: about 60 hand-written conversations (English, Nepali, Romanized Nepali, mixed), each with the expected category, order fields and payment fields. It runs on request and in a weekly CI job, not on every push, because it calls the paid API. It reports accuracy for each task, so changes to prompts or models are judged by numbers.
+`tests/Pasal.AiEval`: 24 sorting and 8 reply cases so far, growing to about 60 hand-written conversations (English, Nepali, Romanized Nepali, mixed), each with the expected category, order fields and payment fields. It runs on request and in a weekly CI job, not on every push, because it calls the paid API. It reports accuracy for each task, so changes to prompts or models are judged by numbers.
 
 ## 6. Frontend (Angular)
 - **Inbox:** conversation list with channel icon, category label, unread and urgent markers; live updates through SignalR.
@@ -168,8 +170,8 @@ Docker Compose for local use. Hosting options to compare on cost: Azure App Serv
 | # | Milestone | Done when | Target |
 |---|---|---|---|
 | M0 ✅ | Repo skeleton | Solution layout, CI running, Docker Compose with SQL Server, README skeleton | Done 14 Dec (local; CI runs on the first push) |
-| M1 | Telegram end to end | Telegram message → saved → shown live in the Angular inbox → manual reply goes back to Telegram | Code done 27 Dec; still to try with a real bot |
-| M2 | AI sorting + reply suggestions | Labels and grounded suggestions appear, and the approve-to-send flow works; first test set | 27 Dec |
+| M1 | Telegram end to end | Telegram message → saved → shown live in the Angular inbox → manual reply goes back to Telegram | Done 27 Dec; still to try with a real bot |
+| M2 | AI sorting + reply suggestions | Labels and grounded suggestions appear, and the approve-to-send flow works; first test set | Code done 27 Dec; test set (32 cases) not run against the real API yet |
 | M3 | Orders + payment screenshots | Draft order from a conversation; screenshot extraction and matching | 3 Jan |
 | M4 | WhatsApp + Messenger + Instagram | All three working in development mode; contract tests | 10 Jan |
 | M5 | Demo + deploy | Simulator, demo budget, public URL, README GIF, architecture diagram | 15 Jan |
@@ -180,7 +182,8 @@ Docker Compose for local use. Hosting options to compare on cost: Azure App Serv
 2. Hosting: Azure vs a VPS (cost check in M5).
 3. SQL Server vs PostgreSQL in production (SQL Server matches more job listings; PostgreSQL is cheaper to host).
 4. Agent login (§ 7) has no milestone yet. It must be in place before anything is deployed (M5).
-5. Final name: check for clashes with existing products before publishing.
+5. The catalog and FAQ screen (§ 6) has no milestone yet. Until then the catalog is the seeded demo shop.
+6. Final name: check for clashes with existing products before publishing.
 
 ## 12. MCP server (M6)
 

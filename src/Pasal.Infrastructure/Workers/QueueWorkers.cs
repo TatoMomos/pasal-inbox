@@ -35,7 +35,7 @@ internal abstract partial class QueueWorker(IServiceScopeFactory scopes, ILogger
 
                 await WaitForWorkAsync(stoppingToken);
             }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            catch (Exception) when (stoppingToken.IsCancellationRequested)
             {
                 return;
             }
@@ -70,4 +70,11 @@ internal sealed class OutboundWorker(IServiceScopeFactory scopes, WorkSignal sig
     protected override IRequest<bool> NextCommand { get; } = new SendNextMessageCommand();
     protected override IRequest? StartupCommand { get; } = new RecoverInterruptedSendsCommand();
     protected override Task WaitForWorkAsync(CancellationToken stoppingToken) => signal.WaitOutboundAsync(PollInterval, stoppingToken);
+}
+
+internal sealed class SortingWorker(IServiceScopeFactory scopes, WorkSignal signal, ILogger<SortingWorker> logger)
+    : QueueWorker(scopes, logger)
+{
+    protected override IRequest<bool> NextCommand { get; } = new SortNextMessageCommand();
+    protected override Task WaitForWorkAsync(CancellationToken stoppingToken) => signal.WaitSortingAsync(PollInterval, stoppingToken);
 }

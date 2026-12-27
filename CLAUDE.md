@@ -10,6 +10,7 @@ Pasal Inbox: an AI-assisted unified inbox for Nepali online sellers. The design 
 ## Commands
 - `dotnet build Pasal.sln` (warnings are errors) · `dotnet test Pasal.sln`
 - `docker compose up -d --build` (SQL Server + API on :8080; needs `.env`, see `.env.example`)
+- `dotnet run --project tests/Pasal.AiEval` runs the AI test set. It makes billed API calls, so ask the owner first.
 - `cd web && npx ng serve` · `npx ng test --watch=false` · `npx ng build`
 
 ## Rules

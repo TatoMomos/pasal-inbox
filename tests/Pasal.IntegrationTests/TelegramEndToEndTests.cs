@@ -1,23 +1,12 @@
 using System.Net;
-using System.Net.Http.Json;
-using System.Text.Json;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR.Client;
-using Pasal.Channels.Telegram;
 
 namespace Pasal.IntegrationTests;
 
 [Collection(PasalAppGroup.Name)]
-public sealed class TelegramEndToEndTests(PasalApp app) : IDisposable
+public sealed class TelegramEndToEndTests(PasalApp app) : InboxTest(app)
 {
-    private static long _nextId = 5000;
-
-    private readonly HttpClient _client = app.CreateClient();
-    private readonly long _chatId = Interlocked.Increment(ref _nextId);
-    private readonly string _customer = $"Customer {Guid.NewGuid():N}";
-
-    public void Dispose() => _client.Dispose();
-
     [Fact]
     public async Task Customer_message_reaches_the_inbox_and_the_reply_reaches_telegram()
     {
@@ -70,7 +59,7 @@ public sealed class TelegramEndToEndTests(PasalApp app) : IDisposable
     public async Task Refused_send_is_retried_and_keeps_order()
     {
         var id = await StartConversationAsync();
-        app.Telegram.RefuseOnce[_chatId] = true;
+        App.Telegram.RefuseOnce[ChatId] = true;
 
         using var first = await ReplyAsync(id, Guid.NewGuid(), "first");
         using var second = await ReplyAsync(id, Guid.NewGuid(), "second");
@@ -83,9 +72,9 @@ public sealed class TelegramEndToEndTests(PasalApp app) : IDisposable
     public async Task Open_inboxes_are_told_about_new_messages()
     {
         await using var hub = new HubConnectionBuilder()
-            .WithUrl(new Uri(app.Server.BaseAddress, "/hubs/inbox"), o =>
+            .WithUrl(new Uri(App.Server.BaseAddress, "/hubs/inbox"), o =>
             {
-                o.HttpMessageHandlerFactory = _ => app.Server.CreateHandler();
+                o.HttpMessageHandlerFactory = _ => App.Server.CreateHandler();
                 o.Transports = HttpTransportType.LongPolling;
             })
             .Build();
@@ -103,7 +92,7 @@ public sealed class TelegramEndToEndTests(PasalApp app) : IDisposable
     {
         var id = await StartConversationAsync();
 
-        using var response = await _client.PostAsync(new Uri($"/api/conversations/{id}/read", UriKind.Relative), null);
+        using var response = await Client.PostAsync(new Uri($"/api/conversations/{id}/read", UriKind.Relative), null);
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Equal(0, (await WaitForConversationAsync()).GetProperty("unreadCount").GetInt32());
@@ -134,77 +123,5 @@ public sealed class TelegramEndToEndTests(PasalApp app) : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, noId.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
-    }
-
-    private static long NextId() => Interlocked.Increment(ref _nextId);
-
-    private string Update(long updateId, long messageId, string text) => JsonSerializer.Serialize(new
-    {
-        update_id = updateId,
-        message = new
-        {
-            message_id = messageId,
-            chat = new { id = _chatId, type = "private", first_name = _customer },
-            date = DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
-            text,
-        },
-    });
-
-    private async Task<HttpResponseMessage> SendWebhookAsync(string body, string? secret)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/webhooks/telegram") { Content = new StringContent(body) };
-        if (secret is not null)
-        {
-            request.Headers.Add(TelegramAdapter.SecretHeader, secret);
-        }
-
-        return await _client.SendAsync(request);
-    }
-
-    private async Task PostWebhookAsync(string body)
-    {
-        using var response = await SendWebhookAsync(body, PasalApp.WebhookSecret);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-    }
-
-    private async Task<Guid> StartConversationAsync()
-    {
-        await PostWebhookAsync(Update(NextId(), 1, "hello"));
-        return (await WaitForConversationAsync()).GetProperty("id").GetGuid();
-    }
-
-    private Task<HttpResponseMessage> ReplyAsync(Guid conversationId, Guid messageId, string text) =>
-        _client.PostAsJsonAsync($"/api/conversations/{conversationId}/messages", new { id = messageId, text });
-
-    private async Task<JsonElement[]> MessagesAsync(Guid id) =>
-        (await _client.GetFromJsonAsync<JsonElement[]>($"/api/conversations/{id}/messages"))!;
-
-    private IEnumerable<string> SentToCustomer() => app.Telegram.Sent.Where(s => s.ChatId == _chatId).Select(s => s.Text);
-
-    private async Task<JsonElement> WaitForConversationAsync(Func<JsonElement, bool>? condition = null)
-    {
-        JsonElement found = default;
-        await WaitUntilAsync(async () =>
-        {
-            var all = await _client.GetFromJsonAsync<JsonElement[]>("/api/conversations");
-            found = all!.FirstOrDefault(c => c.GetProperty("customerName").GetString() == _customer && (condition?.Invoke(c) ?? true));
-            return found.ValueKind != JsonValueKind.Undefined;
-        });
-        return found;
-    }
-
-    private Task WaitForStatusAsync(Guid id, int count, string status) => WaitUntilAsync(async () =>
-    {
-        var messages = await MessagesAsync(id);
-        return messages.Length == count && messages[^1].GetProperty("status").GetString() == status;
-    });
-
-    private static async Task WaitUntilAsync(Func<Task<bool>> condition)
-    {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-        while (!await condition())
-        {
-            await Task.Delay(50, timeout.Token);
-        }
     }
 }

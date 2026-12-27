@@ -9,7 +9,7 @@ namespace Pasal.Application.Inbox;
 public sealed record ProcessNextWebhookCommand : IRequest<bool>;
 
 public sealed class ProcessNextWebhookHandler(
-    IPasalDb db, IEnumerable<IChannelAdapter> adapters, IInboxNotifier notifier, TimeProvider clock)
+    IPasalDb db, IEnumerable<IChannelAdapter> adapters, IInboxNotifier notifier, IWorkSignal signal, TimeProvider clock)
     : IRequestHandler<ProcessNextWebhookCommand, bool>
 {
     public async Task<bool> Handle(ProcessNextWebhookCommand request, CancellationToken cancellationToken)
@@ -39,6 +39,11 @@ public sealed class ProcessNextWebhookHandler(
             failed.MarkAttemptFailed(ex.GetType().Name, clock.GetUtcNow());
             await db.SaveChangesAsync(cancellationToken);
             return true;
+        }
+
+        if (changed.Count > 0)
+        {
+            signal.SortingReady();
         }
 
         foreach (var id in changed)
