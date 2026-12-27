@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pasal.Application;
@@ -11,12 +12,18 @@ namespace Pasal.Infrastructure;
 
 public static class DependencyInjection
 {
+    private const int NoSuchDatabase = 4060;
+    private const int LoginFailed = 18456;
+
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, string connectionString, bool useAi, DemoSettings demo)
     {
-        services.AddDbContext<PasalDbContext>(o => o.UseSqlServer(connectionString));
+        services.AddDbContext<PasalDbContext>(o => o.UseSqlServer(
+            // Cloud databases drop a connection now and then, and refuse the first one after a pause.
+            connectionString, sql => sql.EnableRetryOnFailure()));
         services.AddScoped<IPasalDb>(sp => sp.GetRequiredService<PasalDbContext>());
         services.AddMediatR(c => c.RegisterServicesFromAssemblyContaining<IPasalDb>());
         services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<StartupGate>();
         services.AddSingleton<WorkSignal>();
         services.AddSingleton<IWorkSignal>(sp => sp.GetRequiredService<WorkSignal>());
         services.AddHostedService<InboundWorker>();
@@ -43,6 +50,33 @@ public static class DependencyInjection
     {
         await using var scope = services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<PasalDbContext>().Database.MigrateAsync();
+    }
+
+    /// <summary>Waits up to three minutes for a database server that is still starting or waking up.</summary>
+    public static async Task WaitForDatabaseAsync(this IServiceProvider services, CancellationToken cancellationToken)
+    {
+        await using var scope = services.CreateAsyncScope();
+        var connectionString = scope.ServiceProvider.GetRequiredService<PasalDbContext>().Database.GetConnectionString();
+        var clock = scope.ServiceProvider.GetRequiredService<TimeProvider>();
+        var started = clock.GetTimestamp();
+        while (true)
+        {
+            try
+            {
+                await using var connection = new SqlConnection(connectionString);
+                await connection.OpenAsync(cancellationToken);
+                return;
+            }
+            catch (SqlException ex) when (ex.Number is NoSuchDatabase or LoginFailed)
+            {
+                // The server answers. Migrating creates the database, or reports what is wrong with the login.
+                return;
+            }
+            catch (SqlException) when (clock.GetElapsedTime(started) < TimeSpan.FromMinutes(3))
+            {
+                await Task.Delay(TimeSpan.FromSeconds(2), clock, cancellationToken);
+            }
+        }
     }
 
     /// <summary>

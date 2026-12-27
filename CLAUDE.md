@@ -17,7 +17,9 @@ Pasal Inbox: an AI-assisted unified inbox for Nepali online sellers. The design 
 - Package versions live only in `Directory.Packages.props`. MediatR stays on 12.5.0, the last Apache-2.0 release.
 - Migrations: `dotnet ef migrations add <Name> -p src/Pasal.Infrastructure -s src/Pasal.Infrastructure -o Persistence/Migrations`.
 - Meta's API changes often: check the current docs (add `.md` to a developers.facebook.com/documentation URL) before changing `src/Pasal.Channels/Meta`.
-- Port 8081 (`Webhooks:PublicPort`) is the only one that may be public. Never map anything but webhooks on it.
+- Never deploy, or run `az` commands that change anything, unless the owner asks. The template is `deploy/main.bicep`.
+- Nothing on the startup path may need the database before `StartupGate` opens: it can take a minute to wake up.
+- Locally, port 8081 (`Webhooks:PublicPort`) is the only one that may be public. Never map anything but webhooks on it.
 - Every endpoint needs a login by default. Only open one with `AllowAnonymous` on purpose, and add it to the list in `LoginTests`.
 - Demo visitors (`Demo:Enabled`) have no account. `PasalDbContext` filters every query to their own conversations: give any new table that holds customer data the same filter, and don't use `IgnoreQueryFilters`.
 - Saved demo answers (`DemoScript`) must match `DemoCatalog`. Change both together.

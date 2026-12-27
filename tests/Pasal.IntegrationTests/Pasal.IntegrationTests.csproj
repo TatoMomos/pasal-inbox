@@ -23,4 +23,7 @@
     <ProjectReference Include="..\..\src\Pasal.Api\Pasal.Api.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="site\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

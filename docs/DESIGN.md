@@ -185,7 +185,7 @@ Handled through prompt instructions plus examples in the test set. There's no se
   - The keys that sign the cookies are in the database, so a redeploy doesn't sign everyone out. Anyone who can read the database could forge a login.
   - **Demo visitors** get the same cookie with a random visitor ID and no account, for one day. A query filter in the database context limits them to their own conversations, and live updates go only to them. Agents see every visit. Turning demo mode off refuses open visits.
   - **Not done yet:** who sent a reply, accepted a payment or changed the catalog isn't recorded.
-  - **Before going public (M5):** HTTPS, and forwarded headers from the host's proxy, or the per-address limit counts all visitors as one.
+  - **Behind a proxy**, `Proxy:TrustForwardedHeaders` must be on, or the per-address limits count all visitors as one. It trusts only the last address, which the proxy adds itself. Never turn it on without a proxy.
 - Rate limiting on webhook and simulator endpoints.
 
 ## 8. Testing and CI
@@ -195,12 +195,15 @@ Handled through prompt instructions plus examples in the test set. There's no se
 - **Frontend:** component tests plus one Playwright smoke test.
 - **GitHub Actions:** build → test → coverage → Docker image on `main`. A separate weekly AI test-set run.
 
-## 9. Deployment (to decide in M5)
-**Two things found while comparing hosts:**
-- The background workers check the database every 2 seconds. On an always-on host, Azure SQL's free serverless database would never pause, and its 100,000 free vCore-seconds would last only about 2 days a month (at the 0.5 vCore minimum). The free offer only fits if the app itself also stops when idle, as Container Apps can. Demo visits would then be deleted at the next start instead of after exactly a day, so the banner text has to change.
-- `compose.yaml` runs SQL Server's Developer edition, which is for development and testing only. A public VPS needs `MSSQL_PID: Express`.
+## 9. Deployment
+Docker Compose for local use. **The public demo runs on Azure Container Apps with the free Azure SQL database** (decided 2026-12-27; a small VPS was the alternative). It costs next to nothing, with one drawback: the first visit after a quiet period is slow. Files and steps: [`deploy/`](../deploy/README.md).
 
-Docker Compose for local use. Hosting options to compare on cost: Azure App Service + Azure SQL (free offer if eligible), or a small VPS running Compose with SQL Server or PostgreSQL. **Decide before M5.** Constraint: almost no monthly cost, and a public HTTPS URL for webhooks.
+- **Everything stops when unused.** The workers check the database every 2 seconds, so on an always-on host it would never pause, and its 100,000 free vCore-seconds would last only about 2 days a month (at the 0.5 vCore minimum). The app therefore scales to zero, and a page hidden for 5 minutes drops its live connection until it's looked at again.
+- **The site starts before the database.** The page loads right away and says the server is waking up. Requests and workers that need data wait at `StartupGate`.
+- **One image** serves the Angular app and the API from the same address, so the strict login cookie works without cross-site rules.
+- **No database password:** the app signs in with its Azure identity.
+- **At most one copy**, because live updates and per-address limits are in memory.
+- Old demo visits are deleted while the app runs, so after a quiet period that happens at the next start.
 
 ## 10. Milestones
 
@@ -218,7 +221,7 @@ Docker Compose for local use. Hosting options to compare on cost: Azure App Serv
 
 ## 11. Open questions
 1. ~~MCP~~ **Decided 2026-12-14:** an inbox MCP server becomes milestone M6 (see § 12). The standalone SQL Server MCP server is dropped.
-2. Hosting: Azure vs a VPS (cost check in M5).
+2. ~~Hosting: Azure vs a VPS~~ Azure (§ 9).
 3. SQL Server vs PostgreSQL in production (SQL Server matches more job listings; PostgreSQL is cheaper to host).
 4. ~~Agent login~~ **Done 27 Dec 2026** (§ 7).
 5. ~~Catalog and FAQ screen~~ **Done 27 Dec 2026** (§ 4.3).

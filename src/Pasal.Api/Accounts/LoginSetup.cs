@@ -81,7 +81,7 @@ internal static class LoginSetup
         {
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             o.AddPolicy(SignInLimit, context => RateLimitPartition.GetFixedWindowLimiter(
-                context.Connection.RemoteIpAddress?.ToString() ?? "",
+                CurrentVisitor.AddressOf(context) ?? "",
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = SignInsPerMinute, Window = TimeSpan.FromMinutes(1) }));
             o.AddPolicy(DemoStartLimit, context => RateLimitPartition.GetFixedWindowLimiter(
                 CurrentVisitor.AddressOf(context) ?? "",
@@ -93,6 +93,10 @@ internal static class LoginSetup
                         visitor, _ => new FixedWindowRateLimiterOptions { PermitLimit = 300, Window = TimeSpan.FromMinutes(1) })
                     : RateLimitPartition.GetNoLimiter(Guid.Empty));
         });
+
+        // This would load the login keys before the site starts, holding it up while the database wakes. They also load on
+        // first use. It comes last because authentication registers it too.
+        services.Remove(services.Single(d => d.ImplementationType?.Name == "DataProtectionHostedService"));
     }
 
     private static Task Answer(HttpResponse response, int status)

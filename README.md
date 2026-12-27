@@ -68,6 +68,10 @@ Set `DEMO_MODE=true` in `.env` and run `docker compose up -d --build` again. The
 
 Suggested messages get saved answers. A visitor's own messages use real AI if it's on, at most `DEMO_DAILY_AI_CALLS` calls a day for the whole site. Before opening a demo to the public, also set a spend limit in the Claude Console.
 
+### Deploy it
+
+The Docker image holds the site and the API. [deploy/README.md](deploy/README.md) puts it on Azure.
+
 ### Connect a Telegram bot
 
 1. In Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot` and copy the token.

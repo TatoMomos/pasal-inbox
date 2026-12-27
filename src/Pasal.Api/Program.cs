@@ -3,6 +3,7 @@ using Pasal.Ai;
 using Pasal.Api.Accounts;
 using Pasal.Api.Catalog;
 using Pasal.Api.Demo;
+using Pasal.Api.Hosting;
 using Pasal.Api.Inbox;
 using Pasal.Api.Sales;
 using Pasal.Api.Webhooks;
@@ -11,7 +12,6 @@ using Pasal.Application.Demo;
 using Pasal.Application.Inbox;
 using Pasal.Channels;
 using Pasal.Infrastructure;
-using Pasal.Infrastructure.Accounts;
 
 var builder = WebApplication.CreateBuilder(args);
 var demo = new DemoSettings(
@@ -36,26 +36,19 @@ if (demo.Enabled)
 builder.Services.AddInfrastructure(builder.Configuration.GetConnectionString("Pasal")
     ?? throw new InvalidOperationException("Set ConnectionStrings:Pasal (see README, Running locally)."),
     useAi: builder.Configuration.GetValue<bool>("Ai:Enabled"), demo);
+builder.Services.AddHostedService<DatabaseStartup>();
 builder.AddLogin(allowVisitors: demo.Enabled);
 
 var app = builder.Build();
 
-if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
+app.UseProxyHeaders();
+if (!app.Environment.IsDevelopment())
 {
-    await app.Services.MigrateDatabaseAsync();
-}
-
-if (app.Configuration.GetValue<bool>("Database:SeedDemoCatalog"))
-{
-    await app.Services.SeedDemoCatalogAsync();
-}
-
-if (await app.Services.SyncAgentsAsync(app.Configuration.GetSection("Login:Accounts").Get<AgentAccount[]>() ?? []) == 0)
-{
-    app.Logger.LogNobodyCanSignIn();
+    app.UseHsts();
 }
 
 app.UseWebhooksOnlyPort();
+app.UseSite();
 app.UseExceptionHandler();
 app.Use(async (context, next) =>
 {
@@ -71,6 +64,7 @@ app.Use(async (context, next) =>
     }
 });
 app.UseStatusCodePages();
+app.UseStartupGate();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
@@ -102,9 +96,6 @@ internal static partial class Log
 {
     [LoggerMessage(Level = LogLevel.Debug, Message = "The client closed the request")]
     public static partial void LogRequestAborted(this ILogger logger, Exception exception);
-
-    [LoggerMessage(Level = LogLevel.Warning, Message = "No login accounts are set, so nobody can open the inbox. Set Login:Accounts (see README)")]
-    public static partial void LogNobodyCanSignIn(this ILogger logger);
 }
 
 /// <summary>Exposed for WebApplicationFactory in integration tests.</summary>

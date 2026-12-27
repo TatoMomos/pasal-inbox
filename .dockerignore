@@ -5,4 +5,5 @@
 .git
 .env
 tests
-web
+web/dist
+deploy

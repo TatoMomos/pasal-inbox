@@ -1,4 +1,4 @@
-import { Component, DOCUMENT, inject, signal } from '@angular/core';
+import { Component, DOCUMENT, DestroyRef, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Session } from './core/session';
 
@@ -10,10 +10,17 @@ import { Session } from './core/session';
 })
 export class App {
   protected readonly session = inject(Session);
+  /** The hosted demo sleeps when nobody uses it, and its database takes about a minute to wake up. */
+  protected readonly slowStart = signal(false);
   protected readonly signOutFailed = signal(false);
 
   private readonly document = inject(DOCUMENT);
   protected readonly restart = signal<'idle' | 'busy' | 'tooMany' | 'failed'>('idle');
+
+  constructor() {
+    const timer = setTimeout(() => this.slowStart.set(true), 2500);
+    inject(DestroyRef).onDestroy(() => clearTimeout(timer));
+  }
 
   protected async startOver(): Promise<void> {
     if (this.restart() === 'busy') return;

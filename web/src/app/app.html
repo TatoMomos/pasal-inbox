@@ -16,7 +16,7 @@
 @if (session.isDemo()) {
   <aside class="demo" aria-label="Demo">
     <p>
-      This is a demo with a made-up shop. Only you and the site's owner can see your conversations, and they are deleted after a day.
+      This is a demo with a made-up shop. Only you and the site's owner can see your conversations, and they are deleted automatically, usually after a day.
       Don't enter real personal details.
     </p>
     <button type="button" [attr.aria-disabled]="restart() === 'busy'" (click)="startOver()">Start over</button>
@@ -29,5 +29,8 @@
   </aside>
 }
 <main id="main" tabindex="-1">
+  @if (slowStart() && session.loading()) {
+    <p class="waking" role="status">Waking up the server. After a quiet period this takes about a minute…</p>
+  }
   <router-outlet />
 </main>

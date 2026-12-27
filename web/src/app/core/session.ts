@@ -32,12 +32,18 @@ export class Session {
 
   readonly isDemo = computed(() => !!this.current()?.isDemo);
 
+  private readonly asking = signal(false);
+  readonly loading = this.asking.asReadonly();
+
   /** Asks the API who is signed in. Changes nothing when the API can't be reached. */
   async load(): Promise<void> {
+    this.asking.set(true);
     try {
       this.current.set(await firstValueFrom(this.http.get<Agent>(SESSION_URL)));
     } catch (error) {
       if (statusOf(error) === 401) this.current.set(null);
+    } finally {
+      this.asking.set(false);
     }
   }
 

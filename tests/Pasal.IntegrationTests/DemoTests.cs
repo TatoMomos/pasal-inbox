@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.SqlClient;
@@ -29,6 +30,8 @@ public sealed class DemoApp(PasalApp app) : IDisposable
         {
             b.UseSetting("ConnectionStrings:Pasal", connection.ConnectionString);
             b.UseSetting("Demo:Enabled", enabled.ToString());
+            b.UseSetting("Proxy:TrustForwardedHeaders", "true");
+            b.UseWebRoot(Path.Combine(AppContext.BaseDirectory, "site"));
             b.UseSetting("Demo:DailyAiCalls", $"{DailyAiCalls}");
             b.ConfigureTestServices(s => s.AddSingleton<IAiAssistant>(sp => new DemoAssistant(
                 app.Assistant, sp.GetRequiredService<IAiBudget>(), sp.GetRequiredService<VisitorLimits>(), sp.GetRequiredService<ICurrentVisitor>())));
@@ -209,6 +212,43 @@ public sealed class DemoTests(PasalApp app, DemoApp demo) : IClassFixture<DemoAp
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/conversations")).StatusCode);
         Assert.False((await client.GetFromJsonAsync<JsonElement>("/api/demo")).GetProperty("enabled").GetBoolean());
         Assert.NotEqual(HttpStatusCode.OK, (await client.PostAsync("/api/demo/session", null)).StatusCode);
+    }
+
+    [Theory]
+    [InlineData("/", HttpStatusCode.OK)]
+    [InlineData("/inbox/123", HttpStatusCode.OK)]
+    [InlineData("/missing.js", HttpStatusCode.Unauthorized)]
+    [InlineData("/api/missing", HttpStatusCode.Unauthorized)]
+    [InlineData("/webhooks/missing", HttpStatusCode.Unauthorized)]
+    public async Task The_site_is_served_next_to_the_api(string path, HttpStatusCode expected)
+    {
+        using var client = demo.Server.CreateClient();
+        using var response = await client.GetAsync(path);
+
+        Assert.Equal(expected, response.StatusCode);
+        Assert.Contains("frame-ancestors 'none'", response.Headers.GetValues("Content-Security-Policy").Single(), StringComparison.Ordinal);
+        Assert.Equal(expected == HttpStatusCode.OK, (await response.Content.ReadAsStringAsync()).Contains("test site", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Limits_go_by_the_address_the_proxy_adds_not_the_one_the_caller_claims()
+    {
+        using var client = demo.Server.CreateClient();
+        async Task<HttpStatusCode> StartFromAsync(string addresses)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/demo/session");
+            request.Headers.Add("X-Forwarded-For", addresses);
+            using var response = await client.SendAsync(request);
+            return response.StatusCode;
+        }
+
+        for (var i = 0; i < 10; i++)
+        {
+            Assert.Equal(HttpStatusCode.OK, await StartFromAsync($"1.2.3.{i}, 203.0.113.7"));
+        }
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, await StartFromAsync("1.2.3.99, 203.0.113.7"));
+        Assert.Equal(HttpStatusCode.OK, await StartFromAsync("203.0.113.7, 203.0.113.8"));
     }
 
     private sealed class Tomorrow : TimeProvider

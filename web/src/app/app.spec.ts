@@ -8,7 +8,7 @@ describe('App', () => {
   it('renders the shell with brand and main navigation', async () => {
     await TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideRouter([]), { provide: Session, useValue: { email: signal('me@shop.test'), isDemo: signal(false) } }],
+      providers: [provideRouter([]), { provide: Session, useValue: { email: signal('me@shop.test'), isDemo: signal(false), loading: signal(false) } }],
     }).compileComponents();
 
     const fixture = TestBed.createComponent(App);

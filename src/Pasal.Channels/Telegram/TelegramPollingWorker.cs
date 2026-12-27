@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Pasal.Application;
 using Pasal.Application.Inbox;
 using Pasal.Domain.Messaging;
 
@@ -11,7 +12,7 @@ namespace Pasal.Channels.Telegram;
 
 /// <summary>Feeds updates into the same path as the webhook when running without a public URL.</summary>
 internal sealed partial class TelegramPollingWorker(
-    IServiceScopeFactory scopes, IOptions<TelegramOptions> options, ILogger<TelegramPollingWorker> logger) : BackgroundService
+    IServiceScopeFactory scopes, StartupGate gate, IOptions<TelegramOptions> options, ILogger<TelegramPollingWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -20,6 +21,7 @@ internal sealed partial class TelegramPollingWorker(
             return;
         }
 
+        await gate.Opened.WaitAsync(stoppingToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         LogStarted(logger);
         long offset = 0;
         while (!stoppingToken.IsCancellationRequested)
