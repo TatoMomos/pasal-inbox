@@ -1,0 +1,83 @@
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using Pasal.Application.Channels;
+using Pasal.Domain.Messaging;
+
+namespace Pasal.Application.Inbox;
+
+/// <summary>Turns the oldest pending raw event into messages. Returns false when nothing is due.</summary>
+public sealed record ProcessNextWebhookCommand : IRequest<bool>;
+
+public sealed class ProcessNextWebhookHandler(
+    IPasalDb db, IEnumerable<IChannelAdapter> adapters, IInboxNotifier notifier, TimeProvider clock)
+    : IRequestHandler<ProcessNextWebhookCommand, bool>
+{
+    public async Task<bool> Handle(ProcessNextWebhookCommand request, CancellationToken cancellationToken)
+    {
+        var now = clock.GetUtcNow();
+        var pending = await db.WebhookEvents
+            .Where(e => e.Status == WebhookEventStatus.Pending && e.NextAttemptAt <= now)
+            .OrderBy(e => e.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (pending is null)
+        {
+            return false;
+        }
+
+        HashSet<Guid> changed;
+        try
+        {
+            changed = await ApplyAsync(pending, cancellationToken);
+            pending.MarkProcessed();
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            db.ChangeTracker.Clear();
+            var failed = await db.WebhookEvents.SingleAsync(e => e.Id == pending.Id, cancellationToken);
+            // Only the type: exception messages can contain customer text.
+            failed.MarkAttemptFailed(ex.GetType().Name, clock.GetUtcNow());
+            await db.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+
+        foreach (var id in changed)
+        {
+            await notifier.ConversationChangedAsync(id, cancellationToken);
+        }
+
+        return true;
+    }
+
+    private async Task<HashSet<Guid>> ApplyAsync(WebhookEvent pending, CancellationToken cancellationToken)
+    {
+        var changed = new HashSet<Guid>();
+        var seen = new HashSet<ExternalMessageKey>();
+        var adapter = adapters.Single(a => a.Kind == pending.Channel);
+
+        foreach (var inbound in adapter.Parse(pending.Payload))
+        {
+            var platformId = inbound.Key.PlatformMessageId;
+            if (!seen.Add(inbound.Key) || await db.Messages.AnyAsync(
+                m => m.Channel == pending.Channel && m.PlatformMessageId == platformId, cancellationToken))
+            {
+                continue;
+            }
+
+            var conversation =
+                db.Conversations.Local.FirstOrDefault(c => c.Channel == pending.Channel && c.PlatformChatId == inbound.PlatformChatId)
+                ?? await db.Conversations.FirstOrDefaultAsync(
+                    c => c.Channel == pending.Channel && c.PlatformChatId == inbound.PlatformChatId, cancellationToken);
+            if (conversation is null)
+            {
+                conversation = Conversation.Start(pending.Channel, inbound.PlatformChatId, inbound.CustomerName);
+                db.Conversations.Add(conversation);
+            }
+
+            db.Messages.Add(conversation.Receive(inbound.Key, inbound.CustomerName, inbound.Text, inbound.SentAt));
+            changed.Add(conversation.Id);
+        }
+
+        return changed;
+    }
+}

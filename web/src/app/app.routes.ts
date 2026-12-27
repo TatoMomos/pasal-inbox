@@ -7,5 +7,10 @@ export const routes: Routes = [
     title: 'Inbox · Pasal Inbox',
     loadComponent: () => import('./features/inbox/inbox-page/inbox-page').then((m) => m.InboxPage),
   },
+  {
+    path: 'inbox/:conversationId',
+    title: 'Inbox · Pasal Inbox',
+    loadComponent: () => import('./features/inbox/inbox-page/inbox-page').then((m) => m.InboxPage),
+  },
   { path: '**', redirectTo: 'inbox' },
 ];

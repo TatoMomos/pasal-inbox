@@ -1,0 +1,53 @@
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using Pasal.Domain.Messaging;
+
+namespace Pasal.Application.Inbox;
+
+public sealed record ConversationDto(
+    Guid Id, ChannelKind Channel, string CustomerName, string LastMessagePreview, DateTimeOffset LastMessageAt, int UnreadCount);
+
+public sealed record MessageDto(
+    Guid Id, MessageDirection Direction, string Text, DateTimeOffset SentAt, MessageStatus Status, string? Error)
+{
+    public static MessageDto From(Message m) => new(m.Id, m.Direction, m.Text, m.SentAt, m.Status, m.Error);
+}
+
+public sealed record GetConversationsQuery : IRequest<IReadOnlyList<ConversationDto>>;
+
+public sealed class GetConversationsHandler(IPasalDb db)
+    : IRequestHandler<GetConversationsQuery, IReadOnlyList<ConversationDto>>
+{
+    private const int Limit = 100;
+
+    public async Task<IReadOnlyList<ConversationDto>> Handle(GetConversationsQuery request, CancellationToken cancellationToken) =>
+        await db.Conversations
+            .OrderByDescending(c => c.LastMessageAt)
+            .Take(Limit)
+            .Select(c => new ConversationDto(c.Id, c.Channel, c.CustomerName, c.LastMessagePreview, c.LastMessageAt, c.UnreadCount))
+            .ToListAsync(cancellationToken);
+}
+
+/// <summary>The latest messages, oldest first. Null when the conversation doesn't exist.</summary>
+public sealed record GetMessagesQuery(Guid ConversationId) : IRequest<IReadOnlyList<MessageDto>?>;
+
+public sealed class GetMessagesHandler(IPasalDb db) : IRequestHandler<GetMessagesQuery, IReadOnlyList<MessageDto>?>
+{
+    private const int Limit = 200;
+
+    public async Task<IReadOnlyList<MessageDto>?> Handle(GetMessagesQuery request, CancellationToken cancellationToken)
+    {
+        if (!await db.Conversations.AnyAsync(c => c.Id == request.ConversationId, cancellationToken))
+        {
+            return null;
+        }
+
+        var latest = await db.Messages.AsNoTracking()
+            .Where(m => m.ConversationId == request.ConversationId)
+            .OrderByDescending(m => m.Sequence)
+            .Take(Limit)
+            .ToListAsync(cancellationToken);
+        latest.Reverse();
+        return latest.ConvertAll(MessageDto.From);
+    }
+}

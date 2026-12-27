@@ -1,17 +1,47 @@
 <section class="inbox" aria-labelledby="inbox-heading">
-  <h1 id="inbox-heading">Inbox</h1>
+  <header>
+    <h1 id="inbox-heading">Inbox</h1>
+    <p class="status" role="status">
+      API:
+      @switch (api.status()) {
+        @case ('healthy') { <span class="ok">connected</span> }
+        @case ('checking') { <span>checking…</span> }
+        @default { <span class="bad">unavailable. Start it with <code>docker compose up</code></span> }
+      }
+      @if (store.liveState() === 'offline') { <span class="bad">· Live updates paused, reconnecting…</span> }
+    </p>
+  </header>
 
-  <p class="status" role="status">
-    API:
-    @switch (api.status()) {
-      @case ('healthy') { <span class="ok">connected</span> }
-      @case ('checking') { <span>checking…</span> }
-      @default { <span class="bad">unavailable. Start it with <code>docker compose up</code></span> }
+  @if (store.conversations(); as conversations) {
+    @if (conversations.length === 0) {
+      <div class="empty">
+        <h2>No conversations yet</h2>
+        <p>When a customer messages your Telegram bot, the conversation appears here.</p>
+      </div>
+    } @else {
+      <div class="panes">
+        <nav aria-label="Conversations">
+          <pasal-conversation-list [conversations]="conversations" [selectedId]="store.selectedId()" />
+        </nav>
+        <div class="thread">
+          @if (store.messagesFailed()) {
+            <p class="hint bad" role="alert">Couldn't load this conversation.</p>
+          } @else if (store.selectedId(); as id) {
+            @if (store.messages(); as messages) {
+              <pasal-conversation-thread [conversationId]="id" [messages]="messages"
+                [customerName]="store.selected()?.customerName ?? 'Customer'" />
+            } @else {
+              <p class="hint">Loading…</p>
+            }
+          } @else {
+            <p class="hint">Choose a conversation to read it.</p>
+          }
+        </div>
+      </div>
     }
-  </p>
-
-  <div class="empty">
-    <h2>No conversations yet</h2>
-    <p>Messages from Telegram, WhatsApp, Messenger and Instagram will appear here.</p>
-  </div>
+  } @else if (store.conversationsFailed()) {
+    <p class="bad" role="alert">Couldn't load conversations.</p>
+  } @else {
+    <p>Loading…</p>
+  }
 </section>

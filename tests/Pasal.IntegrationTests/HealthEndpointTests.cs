@@ -1,15 +1,14 @@
 using System.Net;
-using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace Pasal.IntegrationTests;
 
-public sealed class HealthEndpointTests(WebApplicationFactory<Program> factory)
-    : IClassFixture<WebApplicationFactory<Program>>
+[Collection(PasalAppGroup.Name)]
+public sealed class HealthEndpointTests(PasalApp app)
 {
     [Fact]
     public async Task Health_returns_ok()
     {
-        using var client = factory.CreateClient();
+        using var client = app.CreateClient();
 
         var response = await client.GetAsync(new Uri("/health", UriKind.Relative));
 

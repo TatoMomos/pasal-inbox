@@ -1,0 +1,14 @@
+:host { display: flex; flex-direction: column; min-height: 0; height: 100%; padding: 1rem; box-sizing: border-box; }
+h2 { margin: 0 0 .75rem; font-size: 1.125rem; }
+.log { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: .5rem; padding: .25rem; }
+.message { max-width: 75%; align-self: flex-start; }
+.message.outbound { align-self: flex-end; text-align: right; }
+.message p { margin: 0; padding: .5rem .75rem; border-radius: .75rem; background: #e5e7eb; white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; }
+.message.outbound p { background: #1e3a8a; color: #fff; }
+.meta { color: #4b5563; font-size: .75rem; }
+.failed { color: #991b1b; }
+form { display: flex; gap: .5rem; margin-top: .75rem; }
+textarea { flex: 1; padding: .5rem; border: 1px solid #6b7280; border-radius: .5rem; font: inherit; resize: vertical; }
+button { padding: 0 1.25rem; border: 0; border-radius: .5rem; background: #1e3a8a; color: #fff; font: inherit; cursor: pointer; }
+button:disabled { background: #e5e7eb; color: #4b5563; cursor: default; }
+textarea:focus-visible, button:focus-visible, .log:focus-visible { outline: 2px solid #1e3a8a; outline-offset: 2px; }

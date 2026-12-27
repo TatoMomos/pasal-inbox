@@ -1,6 +1,15 @@
-.inbox { max-width: 56rem; margin: 0 auto; padding: 1.5rem; }
+.inbox { max-width: 72rem; margin: 0 auto; padding: 1rem 1.5rem; }
+header { display: flex; align-items: baseline; gap: 1.5rem; }
 .status { color: #374151; }
 .ok { color: #166534; font-weight: 600; }
 .bad { color: #991b1b; font-weight: 600; }
 .empty { margin-top: 2rem; padding: 2rem; border: 1px dashed #9ca3af; border-radius: .75rem; text-align: center; }
 .empty h2 { margin: 0 0 .5rem; font-size: 1.125rem; }
+.panes { display: grid; grid-template-columns: 20rem 1fr; height: calc(100vh - 10rem); min-height: 24rem; border: 1px solid #d1d5db; border-radius: .75rem; overflow: hidden; }
+nav { overflow-y: auto; border-right: 1px solid #d1d5db; }
+.thread { min-width: 0; min-height: 0; }
+.hint { padding: 1rem; }
+@media (max-width: 48rem) {
+  .panes { grid-template-columns: 1fr; grid-template-rows: 12rem 1fr; height: calc(100vh - 8rem); }
+  nav { border-right: 0; border-bottom: 1px solid #d1d5db; }
+}

@@ -86,15 +86,16 @@ Each channel implements one interface:
 public interface IChannelAdapter
 {
     ChannelKind Kind { get; }
-    bool VerifySignature(HttpRequest request, ReadOnlySpan<byte> body);
-    IReadOnlyList<InboundMessage> Parse(ReadOnlySpan<byte> body);
+    bool VerifySignature(Func<string, string?> getHeader, ReadOnlySpan<byte> body);
+    string? GetEventKey(string payload);
+    IReadOnlyList<InboundMessage> Parse(string payload);
     Task<SendResult> SendAsync(OutboundMessage message, CancellationToken ct);
 }
 ```
 
 | Channel | Inbound | Outbound | Points to handle (check against current docs while building) |
 |---|---|---|---|
-| Telegram | Bot API webhook with a secret-token header | `sendMessage`, `sendPhoto` | Free, no review. **The public demo channel** |
+| Telegram | Bot API webhook with a secret-token header; `getUpdates` polling for local development | `sendMessage` (text only in M1) | Free, no review. **The public demo channel** |
 | WhatsApp | Cloud API webhook, `X-Hub-Signature-256` | Cloud API messages | Test number in development; 24-hour customer-service window; templates needed outside it |
 | Messenger | Webhook, `X-Hub-Signature-256` | Send API | Development mode with tester accounts; 24-hour messaging window |
 | Instagram | Instagram messaging webhook (same Meta app) | Send API | Professional account linked to a Page; development mode |
@@ -103,7 +104,9 @@ public interface IChannelAdapter
 ### 4.2 Reliability
 - **Every webhook is processed once:** a unique index on (channel, platform message ID). A redelivered webhook is acknowledged and ignored.
 - **Fast acknowledgement:** the webhook endpoint only checks the signature, saves the raw event and returns 200. Everything else runs in the background, so platform timeouts never cause duplicates.
-- **Outbox table** for outbound messages and AI jobs, processed by a background worker with exponential backoff. No message broker in v1; the outbox can be swapped for one later.
+- **Database-backed queues**, processed by background workers with exponential backoff. An outbound `Message` row is its own outbox entry (Queued → Sending → Sent / Failed), and a `WebhookEvent` row is the inbound one. No message broker in v1. The workers assume a single API instance.
+- **No duplicate replies:** Telegram has no idempotency key, so a send is retried only when it definitely didn't go through (rate limit, server refusal, no connection). A timeout or a crash mid-send marks the message Failed for a person to check.
+- **Reply requests are idempotent:** the browser picks the message ID, so a double click or network retry creates one message.
 - **Concurrency:** a version column on Conversation and Order, so two agents can't approve the same reply twice.
 
 ### 4.3 Data model (core)
@@ -165,7 +168,7 @@ Docker Compose for local use. Hosting options to compare on cost: Azure App Serv
 | # | Milestone | Done when | Target |
 |---|---|---|---|
 | M0 ✅ | Repo skeleton | Solution layout, CI running, Docker Compose with SQL Server, README skeleton | Done 14 Dec (local; CI runs on the first push) |
-| M1 | Telegram end to end | Telegram message → saved → shown live in the Angular inbox → manual reply goes back to Telegram | 20 Dec |
+| M1 | Telegram end to end | Telegram message → saved → shown live in the Angular inbox → manual reply goes back to Telegram | Code done 27 Dec; still to try with a real bot |
 | M2 | AI sorting + reply suggestions | Labels and grounded suggestions appear, and the approve-to-send flow works; first test set | 27 Dec |
 | M3 | Orders + payment screenshots | Draft order from a conversation; screenshot extraction and matching | 3 Jan |
 | M4 | WhatsApp + Messenger + Instagram | All three working in development mode; contract tests | 10 Jan |
@@ -176,7 +179,8 @@ Docker Compose for local use. Hosting options to compare on cost: Azure App Serv
 1. ~~MCP~~ **Decided 2026-12-14:** an inbox MCP server becomes milestone M6 (see § 12). The standalone SQL Server MCP server is dropped.
 2. Hosting: Azure vs a VPS (cost check in M5).
 3. SQL Server vs PostgreSQL in production (SQL Server matches more job listings; PostgreSQL is cheaper to host).
-4. Final name: check for clashes with existing products before publishing.
+4. Agent login (§ 7) has no milestone yet. It must be in place before anything is deployed (M5).
+5. Final name: check for clashes with existing products before publishing.
 
 ## 12. MCP server (M6)
 

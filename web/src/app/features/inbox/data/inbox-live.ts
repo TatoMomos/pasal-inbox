@@ -1,0 +1,57 @@
+import { Service, signal } from '@angular/core';
+import { HubConnection, HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
+
+const RETRY_MS = 5000;
+
+export type LiveState = 'connecting' | 'live' | 'offline';
+
+export interface LiveHandlers {
+  changed: (conversationId: string) => void;
+  /** Called on every (re)connection, because changes may have been missed before it. */
+  connected: () => void;
+}
+
+/** The SignalR connection that says which conversations changed. */
+@Service()
+export class InboxLive {
+  private readonly current = signal<LiveState>('connecting');
+  readonly state = this.current.asReadonly();
+
+  /** Connects and keeps retrying. Returns a function that disconnects. */
+  connect(handlers: LiveHandlers): () => void {
+    const hub = new HubConnectionBuilder()
+      .withUrl('/hubs/inbox')
+      .withAutomaticReconnect({ nextRetryDelayInMilliseconds: () => RETRY_MS })
+      .configureLogging(LogLevel.None)
+      .build();
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const up = () => {
+      this.current.set('live');
+      handlers.connected();
+    };
+    hub.on('conversationChanged', handlers.changed);
+    hub.onreconnecting(() => this.current.set('offline'));
+    hub.onreconnected(up);
+
+    // Automatic reconnect doesn't cover the first connection.
+    const start = async (connection: HubConnection) => {
+      try {
+        await connection.start();
+        if (!stopped) up();
+      } catch {
+        if (stopped) return;
+        this.current.set('offline');
+        timer = setTimeout(() => void start(connection), RETRY_MS);
+      }
+    };
+    void start(hub);
+
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      void hub.stop();
+    };
+  }
+}

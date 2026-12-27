@@ -21,4 +21,8 @@
     <ProjectReference Include="..\..\src\Pasal.Channels\Pasal.Channels.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Update="Telegram/Payloads/*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

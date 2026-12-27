@@ -1,0 +1,73 @@
+using MediatR;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Pasal.Application.Inbox;
+
+namespace Pasal.Infrastructure.Workers;
+
+/// <summary>Drains a database-backed queue, then waits for a signal or the next poll.</summary>
+internal abstract partial class QueueWorker(IServiceScopeFactory scopes, ILogger logger) : BackgroundService
+{
+    protected static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(2);
+
+    protected abstract IRequest<bool> NextCommand { get; }
+    protected virtual IRequest? StartupCommand => null;
+    protected abstract Task WaitForWorkAsync(CancellationToken stoppingToken);
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        var started = false;
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                if (!started && StartupCommand is { } startup)
+                {
+                    await using var scope = scopes.CreateAsyncScope();
+                    await scope.ServiceProvider.GetRequiredService<ISender>().Send(startup, stoppingToken);
+                }
+
+                started = true;
+                while (await RunNextAsync(stoppingToken))
+                {
+                }
+
+                await WaitForWorkAsync(stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                LogFailure(logger, GetType().Name, ex);
+                await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
+        }
+    }
+
+    private async Task<bool> RunNextAsync(CancellationToken stoppingToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<ISender>().Send(NextCommand, stoppingToken);
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "{Worker} failed; retrying in 5 seconds")]
+    private static partial void LogFailure(ILogger logger, string worker, Exception exception);
+}
+
+internal sealed class InboundWorker(IServiceScopeFactory scopes, WorkSignal signal, ILogger<InboundWorker> logger)
+    : QueueWorker(scopes, logger)
+{
+    protected override IRequest<bool> NextCommand { get; } = new ProcessNextWebhookCommand();
+    protected override Task WaitForWorkAsync(CancellationToken stoppingToken) => signal.WaitInboundAsync(PollInterval, stoppingToken);
+}
+
+internal sealed class OutboundWorker(IServiceScopeFactory scopes, WorkSignal signal, ILogger<OutboundWorker> logger)
+    : QueueWorker(scopes, logger)
+{
+    protected override IRequest<bool> NextCommand { get; } = new SendNextMessageCommand();
+    protected override IRequest? StartupCommand { get; } = new RecoverInterruptedSendsCommand();
+    protected override Task WaitForWorkAsync(CancellationToken stoppingToken) => signal.WaitOutboundAsync(PollInterval, stoppingToken);
+}

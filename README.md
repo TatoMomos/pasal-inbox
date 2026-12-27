@@ -12,8 +12,9 @@
 <!-- TODO (M5): live demo URL + demo Telegram bot link -->
 
 ## Features
-- [ ] Unified inbox with live updates (SignalR)
-- [ ] Telegram · WhatsApp · Messenger · Instagram connectors (TikTok planned)
+- [x] Unified inbox with live updates (SignalR)
+- [x] Telegram: receive messages and reply from the inbox
+- [ ] WhatsApp · Messenger · Instagram connectors (TikTok planned)
 - [ ] AI message sorting and urgency flags (English, Nepali, Romanized Nepali)
 - [ ] Reply suggestions based on the shop's catalog and FAQ, approved by a person before sending
 - [ ] Order extraction from conversations
@@ -28,8 +29,9 @@
 A modular monolith: webhook → signature check → save raw event once → outbox → background workers (normalize, AI enrichment, outbound sending). Details: [docs/DESIGN.md](docs/DESIGN.md#4-architecture).
 
 ## Engineering notes
-- Webhooks processed exactly once (unique platform message IDs)
-- Outbox pattern with retries for outbound messages and AI jobs
+- Redelivered webhooks are ignored (unique event and message IDs)
+- Database-backed queues with retries for inbound events and outbound messages
+- A reply is only retried when it definitely wasn't delivered. If delivery is unclear, it's marked "Not sent" for a person to check, so customers don't get duplicates
 - Customer messages treated as untrusted input to the AI; the AI only returns JSON and never acts on its own
 - AI test set with accuracy per task
 
@@ -43,7 +45,17 @@ docker compose up -d --build  # SQL Server + API on http://localhost:8080
 cd web && npm install && npx ng serve   # UI on http://localhost:4200 (proxies /api to :8080)
 ```
 
-Tests:
+### Connect a Telegram bot
+
+1. In Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot` and copy the token.
+2. Put it in `.env` as `TELEGRAM_BOT_TOKEN=...` and run `docker compose up -d --build` again.
+3. Message your bot. The conversation appears in the inbox, and your reply goes back to Telegram.
+
+Locally the API polls Telegram, so no public URL is needed. When deployed, set `TELEGRAM_MODE=Webhook` and `TELEGRAM_WEBHOOK_SECRET`, then register `https://<host>/webhooks/telegram` with Telegram's `setWebhook`, using the same value as `secret_token`.
+
+> There is no agent login yet, so Compose only listens on localhost. Don't expose the API publicly.
+
+Tests (the integration tests start their own SQL Server container, so Docker must be running):
 
 ```sh
 dotnet test Pasal.sln         # backend: unit + integration

@@ -4,7 +4,7 @@ Pasal Inbox: an AI-assisted unified inbox for Nepali online sellers. The design 
 
 ## Layout
 - `src/` .NET 10 modular monolith: Domain → Application → (Infrastructure | Channels | Ai) → Api. Dependencies point inward only.
-- `tests/` xUnit: `Pasal.UnitTests`, `Pasal.IntegrationTests` (WebApplicationFactory; Testcontainers from M1).
+- `tests/` xUnit: `Pasal.UnitTests`, `Pasal.IntegrationTests` (WebApplicationFactory + SQL Server in Testcontainers; needs Docker).
 - `web/` Angular 22 app. Its own `web/CLAUDE.md` holds the Angular conventions.
 
 ## Commands
@@ -13,7 +13,8 @@ Pasal Inbox: an AI-assisted unified inbox for Nepali online sellers. The design 
 - `cd web && npx ng serve` · `npx ng test --watch=false` · `npx ng build`
 
 ## Rules
-- Package versions live only in `Directory.Packages.props`.
+- Package versions live only in `Directory.Packages.props`. MediatR stays on 12.5.0, the last Apache-2.0 release.
+- Migrations: `dotnet ef migrations add <Name> -p src/Pasal.Infrastructure -s src/Pasal.Infrastructure -o Persistence/Migrations`.
 - No secrets in the repo: use `dotnet user-secrets` locally and `.env` for compose (git-ignored).
 - Customer message text is untrusted input to the AI. The AI returns JSON only, and a person approves every outbound message (DESIGN § 5.1).
 - Every feature comes with tests. Webhook parsing gets contract tests from recorded payloads.

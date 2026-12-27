@@ -7,7 +7,7 @@ services:
       MSSQL_PID: Developer
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?set it in .env (see .env.example)}
     ports:
-      - "1433:1433"
+      - "127.0.0.1:1433:1433"
     volumes:
       - sqldata:/var/opt/mssql
     healthcheck:
@@ -24,8 +24,12 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       ConnectionStrings__Pasal: "Server=sqlserver,1433;Database=Pasal;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True"
+      Database__MigrateOnStartup: "true"
+      Telegram__Mode: ${TELEGRAM_MODE:-Polling}
+      Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:-}
+      Telegram__WebhookSecret: ${TELEGRAM_WEBHOOK_SECRET:-}
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080" # local only: there is no agent login yet
     depends_on:
       sqlserver:
         condition: service_healthy

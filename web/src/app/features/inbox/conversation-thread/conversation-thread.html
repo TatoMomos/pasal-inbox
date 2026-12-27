@@ -1,0 +1,29 @@
+<h2>{{ customerName() }}</h2>
+
+<div #log class="log" role="log" aria-label="Messages" tabindex="0">
+  @for (m of messages(); track m.id) {
+    <div class="message" [class.outbound]="m.direction === 'Outbound'">
+      <span class="visually-hidden">{{ m.direction === 'Outbound' ? 'You' : customerName() }}:</span>
+      <p>{{ m.text }}</p>
+      <span class="meta">
+        <time [attr.datetime]="m.sentAt">{{ m.sentAt | date: 'MMM d, HH:mm' }}</time>
+        @switch (m.status) {
+          @case ('Queued') { · Sending… }
+          @case ('Sending') { · Sending… }
+          @case ('Sent') { · Sent }
+          @case ('Failed') { · <strong class="failed">Not sent: {{ m.error }}</strong> }
+        }
+      </span>
+    </div>
+  }
+</div>
+
+<form (submit)="submit($event)">
+  <label class="visually-hidden" for="reply">Reply to {{ customerName() }}</label>
+  <textarea id="reply" rows="2" placeholder="Write a reply" [formField]="replyForm.text"
+    (keydown.enter)="submitOnEnter($event)"></textarea>
+  <button type="submit" [disabled]="!canSend()">Send</button>
+</form>
+@if (send().failed) {
+  <p class="failed" role="alert">Couldn't send the reply. Your text is still here, so you can try again.</p>
+}
