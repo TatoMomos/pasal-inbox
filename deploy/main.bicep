@@ -75,7 +75,7 @@ resource database 'Microsoft.Sql/servers/databases@2023-08-01-preview' = {
     // When the free allowance is used up, the demo stops until next month instead of costing money.
     freeLimitExhaustionBehavior: 'AutoPause'
     minCapacity: json('0.5')
-    autoPauseDelay: 15
+    // No autoPauseDelay: Azure rejects any value of our own on the free offer.
     maxSizeBytes: 34359738368
     requestedBackupStorageRedundancy: 'Local'
   }

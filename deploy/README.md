@@ -2,7 +2,7 @@
 
 One container (site and API together) on Azure Container Apps, and the free Azure SQL database. Everything is in one resource group.
 
-**Cost:** meant to stay within the free monthly allowances. The app stops when nobody uses it, and the database pauses after 15 minutes without connections. If the database's allowance runs out, it stops until the next month instead of charging. Claude API calls are billed separately by Anthropic; set a spend limit in the Claude Console first. Prices and allowances change, so also set a budget alert in Azure (Cost Management → Budgets).
+**Cost:** meant to stay within the free monthly allowances. The app stops when nobody uses it, and the database pauses after a quiet period (Azure sets how long on the free offer). If the database's allowance runs out, it stops until the next month instead of charging. Claude API calls are billed separately by Anthropic; set a spend limit in the Claude Console first. Prices and allowances change, so also set a budget alert in Azure (Cost Management → Budgets).
 
 **First visit after a quiet period:** the container starts, and the database takes about a minute to wake up. The page says so while it waits.
 

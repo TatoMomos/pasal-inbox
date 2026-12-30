@@ -6,10 +6,14 @@
 
 > 🚧 Work in progress: see [docs/DESIGN.md](docs/DESIGN.md) for the design and milestones.
 
-<!-- TODO (M5): demo GIF here -->
+![A customer asks for a price, gets a reply, orders a kurta and pays by eSewa. A person approves each step.](docs/demo.gif)
+
+*Recorded in the demo, which uses saved AI replies.*
 
 ## Try it
-<!-- TODO (M5): live demo URL + demo Telegram bot link -->
+**[Open the live demo](https://pasal-inbox.orangehill-ddc00a95.centralindia.azurecontainerapps.io)** and choose **Try the demo**. No account needed.
+
+The shop, customers and payments are made up, and the demo currently runs on saved AI replies. After a quiet period, the first visit takes about a minute while the server wakes up.
 
 ## Features
 - [x] Unified inbox with live updates (SignalR)
@@ -27,7 +31,36 @@
 .NET 10 · ASP.NET Core · EF Core · SQL Server · MediatR (CQRS) · SignalR · Angular · Anthropic Claude API · xUnit + Testcontainers · Docker · GitHub Actions
 
 ## Architecture
-<!-- TODO (M5): diagram -->
+```mermaid
+flowchart TB
+    customer["Customer<br/>Telegram · WhatsApp · Messenger · Instagram"]
+    agent["Shop agent<br/>Angular app"]
+
+    subgraph app["One container: ASP.NET Core"]
+        webhooks["Webhook endpoints<br/>check signature, save once, return 200"]
+        api["Inbox API + SignalR<br/>login required"]
+        subgraph workers["Background workers"]
+            inbound["Inbound<br/>events → messages, photo downloads"]
+            ai["AI reading<br/>sort messages, read payment screenshots"]
+            outbound["Outbound<br/>retry only if definitely not delivered"]
+        end
+    end
+
+    db[("SQL Server<br/>data + work queues")]
+    claude["Claude API<br/>returns JSON only"]
+
+    customer -->|"message or photo"| webhooks
+    webhooks -->|"raw event"| db
+    db <--> inbound
+    db <--> ai
+    db -->|"approved replies"| outbound
+    outbound -->|"reply"| customer
+    ai <--> claude
+    api <-->|"draft replies and orders"| claude
+    api <--> db
+    agent <-->|"live updates, approvals"| api
+```
+
 A modular monolith: webhook → signature check → save raw event once → outbox → background workers (normalize, AI enrichment, outbound sending). Details: [docs/DESIGN.md](docs/DESIGN.md#4-architecture).
 
 ## Engineering notes
