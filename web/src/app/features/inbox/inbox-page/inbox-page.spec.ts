@@ -413,7 +413,7 @@ describe('InboxPage', () => {
     expect(disconnected).toBe(true);
   });
 
-  it('names saved demo replies and a used-up AI limit for what they are', async () => {
+  it('names saved demo replies and missing AI answers for what they are', async () => {
     await open([conversation()], 'c1', [message()], true);
     await flush(SUGGESTION_URL, suggestion({ isSaved: true }));
     expect(el.querySelector('pasal-suggestion-panel')!.textContent).toContain('saved for the demo');
@@ -421,19 +421,25 @@ describe('InboxPage', () => {
     fixture.componentInstance['store'].suggest(true);
     http.expectOne(SUGGESTION_URL).flush(null, { status: 429, statusText: 'Too Many Requests' });
     await settle();
-    expect(el.querySelector('pasal-suggestion-panel')!.textContent).toContain('limit is used up');
+    expect(el.querySelector('pasal-suggestion-panel')!.textContent).toContain('no AI answer for this message');
     expect(el.querySelector('pasal-customer-simulator')).toBeNull();
   });
 
-  it('lets a demo visitor write as the customer', async () => {
+  it.each([
+    [true, 'Your own messages go to real AI'],
+    [false, 'Only the suggested messages get AI answers here'],
+  ])('lets a demo visitor write as the customer (real AI: %s)', async (realAi, note) => {
     await open([conversation({ channel: 'Simulator' })], 'c1');
     const loading = TestBed.inject(Session).load();
     http.expectOne('/api/session').flush({ email: 'Demo visitor', isOwner: false, isDemo: true });
     await loading;
+    fixture.detectChanges();
+    http.expectOne('/api/demo').flush({ enabled: true, realAi });
     await flush('/api/demo/script', [
       { name: 'Sita Rai', lines: [{ text: 'XL cha?', isReceipt: false }, { text: 'Dinu na', isReceipt: false }, { text: '[photo]', isReceipt: true }] },
     ]);
     const panel = el.querySelector('pasal-customer-simulator')!;
+    expect(panel.textContent).toContain(note);
     const suggested = [...panel.querySelectorAll<HTMLButtonElement>('li button')];
     expect(suggested.map((b) => b.textContent!.trim())).toEqual(['Dinu na', 'Send a payment screenshot (a made-up one)']);
 

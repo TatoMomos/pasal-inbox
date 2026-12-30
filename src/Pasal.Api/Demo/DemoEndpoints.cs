@@ -4,7 +4,7 @@ using Pasal.Application.Demo;
 
 namespace Pasal.Api.Demo;
 
-internal sealed record DemoStatus(bool Enabled);
+internal sealed record DemoStatus(bool Enabled, bool RealAi);
 
 internal sealed record DemoLineDto(string Text, bool IsReceipt);
 
@@ -14,10 +14,10 @@ internal sealed record WriteAsCustomerRequest(Guid Id, string? Text, bool SendRe
 
 internal static class DemoEndpoints
 {
-    public static void MapDemo(this IEndpointRouteBuilder app, DemoSettings settings)
+    public static void MapDemo(this IEndpointRouteBuilder app, DemoSettings settings, bool realAi)
     {
-        // The login page asks this, to know whether to offer the demo.
-        app.MapGet("/api/demo", () => new DemoStatus(settings.Enabled)).AllowAnonymous();
+        // The login page asks this, to know whether to offer the demo. Without real AI, only the suggested messages get answers.
+        app.MapGet("/api/demo", () => new DemoStatus(settings.Enabled, settings.Enabled && realAi)).AllowAnonymous();
         if (!settings.Enabled)
         {
             return;

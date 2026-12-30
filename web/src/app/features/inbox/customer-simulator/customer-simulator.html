@@ -12,14 +12,21 @@
         }
       </ul>
     }
-    <form novalidate (submit)="submit($event)">
-      <label for="as-customer">Or write your own message as {{ name }}</label>
-      <div class="row">
-        <input id="as-customer" type="text" autocomplete="off" [formField]="messageForm.text">
-        <button type="submit" [attr.aria-disabled]="state() === 'busy'">Send as customer</button>
-      </div>
-    </form>
-    <p class="note">Suggested messages get saved AI answers. Your own messages go to real AI, up to a daily limit.</p>
+    <details>
+      <summary>Write your own message as {{ name }}</summary>
+      <form novalidate (submit)="submit($event)">
+        <label class="visually-hidden" for="as-customer">Your message as {{ name }}</label>
+        <div class="row">
+          <input id="as-customer" type="text" autocomplete="off" [formField]="messageForm.text">
+          <button type="submit" [attr.aria-disabled]="state() === 'busy'">Send as customer</button>
+        </div>
+      </form>
+      @if (realAi() === true) {
+        <p class="note">Suggested messages get saved AI answers. Your own messages go to real AI, up to a daily limit.</p>
+      } @else if (realAi() === false) {
+        <p class="note">Only the suggested messages get AI answers here. You can still answer your own messages yourself.</p>
+      }
+    </details>
     <p class="problem" role="alert">
       @if (!messageForm().valid()) { Use at most 500 characters. }
       @switch (state()) {

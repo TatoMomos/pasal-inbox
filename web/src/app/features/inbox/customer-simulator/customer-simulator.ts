@@ -21,6 +21,9 @@ export class CustomerSimulator {
   private readonly inbox = inject(InboxStore);
 
   private readonly script = lastValue(httpResource<{ name: string; lines: Line[] }[]>(() => '/api/demo/script'));
+  private readonly demo = lastValue(httpResource<{ realAi: boolean }>(() => '/api/demo'));
+  /** Undefined until the API has answered. */
+  protected readonly realAi = computed(() => this.demo()?.realAi);
   protected readonly customer = computed(() => this.inbox.selected()?.customerName);
 
   /** What this customer hasn't said yet. */

@@ -80,7 +80,7 @@ function messageFor(status: number): string {
     case 422:
       return 'Something about this payment changed. Check it again before accepting it.';
     case 429:
-      return "The demo's AI limit is used up for today. You can fill in the order by hand.";
+      return "The demo has no AI answer for this chat. You can fill in the order by hand.";
     case 503:
       return "The AI couldn't read the order. Try again, or fill it in by hand.";
     default:

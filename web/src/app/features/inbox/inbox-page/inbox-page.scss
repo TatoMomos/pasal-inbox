@@ -1,11 +1,14 @@
-.inbox { max-width: 90rem; margin: 0 auto; padding: 1rem 1.5rem; }
+:host { flex: 1 0 auto; display: flex; flex-direction: column; }
+.inbox { flex: 1 0 auto; display: flex; flex-direction: column; box-sizing: border-box; width: 100%; max-width: 90rem; margin: 0 auto; padding: .75rem 1.5rem; }
 header { display: flex; align-items: baseline; gap: 1.5rem; }
-.status { color: #374151; }
+header h1 { margin: 0; font-size: 1.5rem; }
+.status { margin: .5rem 0; color: #374151; }
 .ok { color: #166534; font-weight: 600; }
 .bad { color: #991b1b; font-weight: 600; }
 .empty { margin-top: 2rem; padding: 2rem; border: 1px dashed #9ca3af; border-radius: .75rem; text-align: center; }
 .empty h2 { margin: 0 0 .5rem; font-size: 1.125rem; }
-.panes { display: grid; grid-template-columns: 20rem 1fr; height: calc(100vh - 10rem); min-height: 24rem; border: 1px solid #d1d5db; border-radius: .75rem; overflow: hidden; }
+/* Fills what is left of the window, whatever is above it, so the reply box stays on screen. */
+.panes { flex: 1 0 24rem; display: grid; grid-template-columns: 20rem 1fr; grid-template-rows: minmax(0, 1fr); min-height: 24rem; border: 1px solid #d1d5db; border-radius: .75rem; overflow: hidden; }
 
 .panes.open { grid-template-columns: 18rem minmax(0, 1fr) 20rem; }
 .sales { display: block; overflow-y: auto; border-left: 1px solid #d1d5db; background: #f9fafb; }
@@ -13,7 +16,7 @@ nav { overflow-y: auto; border-right: 1px solid #d1d5db; }
 .thread { min-width: 0; min-height: 0; }
 .hint { padding: 1rem; }
 @media (max-width: 72rem) {
-  .panes.open { grid-template-columns: 16rem minmax(0, 1fr); grid-template-rows: minmax(26rem, calc(100vh - 10rem)) auto; height: auto; }
+  .panes.open { grid-template-columns: 16rem minmax(0, 1fr); grid-template-rows: minmax(26rem, calc(100vh - 10rem)) auto; flex: none; }
   .panes.open nav { grid-row: 1 / 3; }
   .sales { border-left: 0; border-top: 1px solid #d1d5db; }
 }

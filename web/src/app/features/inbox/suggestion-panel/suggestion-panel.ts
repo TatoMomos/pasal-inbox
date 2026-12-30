@@ -13,7 +13,7 @@ import { Suggestion, SuggestionState } from '../data/models';
         }
         @case ('failed') {
           @if (limitReached()) {
-            <p role="status">The demo's AI limit is used up for today. The suggested customer messages still work, and you can write your own reply.</p>
+            <p role="status">The demo has no AI answer for this message. The suggested customer messages still work, and you can write your own reply.</p>
           } @else {
             <p role="status">The AI couldn't draft a reply.</p>
             <button type="button" (click)="suggest.emit()">Try again</button>

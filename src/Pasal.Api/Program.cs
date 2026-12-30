@@ -81,7 +81,7 @@ app.MapGet("/api/info", (IAiAssistant ai) =>
     .WithName("GetApiInfo");
 
 app.MapSession();
-app.MapDemo(demo);
+app.MapDemo(demo, realAi: app.Configuration.GetValue<bool>("Ai:Enabled"));
 app.MapInbox();
 app.MapSales();
 app.MapCatalog();

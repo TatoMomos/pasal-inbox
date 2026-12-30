@@ -200,6 +200,20 @@ public sealed class DemoTests(PasalApp app, DemoApp demo) : IClassFixture<DemoAp
         Assert.False(await db.WebhookEvents.AnyAsync(e => e.Channel == ChannelKind.Simulator));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_page_is_told_whether_real_ai_is_on(bool aiEnabled)
+    {
+        await using var server = demo.Server.WithWebHostBuilder(b => b.UseSetting("Ai:Enabled", aiEnabled.ToString()));
+        using var client = server.CreateClient();
+
+        var status = await client.GetFromJsonAsync<JsonElement>("/api/demo");
+
+        Assert.True(status.GetProperty("enabled").GetBoolean());
+        Assert.Equal(aiEnabled, status.GetProperty("realAi").GetBoolean());
+    }
+
     [Fact]
     public async Task Turning_the_demo_off_ends_visits()
     {
